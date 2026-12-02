@@ -729,11 +729,11 @@ const spec = {
         tags: ['Telegram'],
         summary: 'Telegram Bot webhook receiver (public)',
         description:
-          'Receives `callback_query` updates from Telegram when a worker presses ' +
-          '**Accept** or **Reject** on a lead message.\n\n' +
-          'Always returns HTTP 200 immediately — all processing is async ' +
-          '(`setImmediate`) to prevent Telegram retry storms.\n\n' +
-          '**Register webhook:** `npm run telegram:setup`',
+          'Receives Telegram updates:\n' +
+          '- `callback_query` — Accept / Reject / complete / fail_contact on lead messages\n' +
+          '- `message` — contractor `/start` onboarding and candidate free text (#62)\n\n' +
+          'Always returns HTTP 200 immediately — processing is async (`setImmediate`).\n\n' +
+          '**Register webhook:** `npm run telegram:setup` (allowed_updates: message, callback_query)',
         requestBody: {
           description: 'Telegram Update object',
           content: {
@@ -742,6 +742,22 @@ const spec = {
                 type: 'object',
                 properties: {
                   update_id:      { type: 'integer' },
+                  message: {
+                    type: 'object',
+                    description: 'Private-chat text (/start, candidate inbound)',
+                    properties: {
+                      text: { type: 'string', example: '/start contractor' },
+                      chat: { type: 'object', properties: { id: { type: 'integer' }, type: { type: 'string' } } },
+                      from: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'integer' },
+                          username: { type: 'string' },
+                          first_name: { type: 'string' },
+                        },
+                      },
+                    },
+                  },
                   callback_query: {
                     type: 'object',
                     description: 'Set when worker presses a button',
@@ -750,7 +766,7 @@ const spec = {
                       from: { type: 'object', properties: { id: { type: 'integer' } } },
                       data: {
                         type: 'string',
-                        description: 'JSON string: `{"l":<leadId>,"w":<workerId>,"a":"accept"|"reject"}`',
+                        description: 'JSON string: `{"l":<leadId>,"w":<workerId>,"a":"accept"|"reject"|"complete"|"fail_contact"}`',
                         example: '{"l":42,"w":3,"a":"accept"}',
                       },
                       message: {

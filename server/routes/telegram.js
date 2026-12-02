@@ -22,6 +22,7 @@
  *   reject       → verifyIdentity → applyWorkerResponse → editMessage (decliner)
  *   complete     → verifyIdentity → resolveAcceptedLead(completed)
  *   fail_contact → verifyIdentity → resolveAcceptedLead(failed_contact)
+ *   message      → contractor onboarding /start + candidate → admin (#62)
  */
 
 const express                          = require('express');
@@ -31,7 +32,11 @@ const { acceptLead,
         resolveAcceptedLead,
         verifyWorkerTelegramIdentity } = require('../services/assignmentService');
 const telegramService                  = require('../services/telegramService');
-const { ADMIN_CHAT_ID }                = require('../../config/config');
+const { handleContractorInboundMessage } = require('../services/contractorOnboardingService');
+const {
+  ADMIN_CHAT_ID,
+  CONTRACTOR_START_COOLDOWN_MINUTES,
+} = require('../../config/config');
 const pool                             = require('../../db/pool');
 const { WORKER,
         ADMIN,
@@ -95,8 +100,13 @@ router.post('/webhook', (req, res) => {
     try {
       const update = req.body;
 
+      if (update?.message) {
+        await handleInboundMessage(update.message);
+        return;
+      }
+
       if (!update?.callback_query) {
-        console.log('[telegram:webhook] non-callback update ignored');
+        console.log('[telegram:webhook] unsupported update ignored');
         return;
       }
 
@@ -171,6 +181,35 @@ router.post('/webhook', (req, res) => {
     }
   });
 });
+
+/**
+ * Private-chat text /start and candidate inbound (#62).
+ * Never throws into Telegram retries — errors are logged here.
+ */
+async function handleInboundMessage(message) {
+  try {
+    const result = await handleContractorInboundMessage({
+      pool,
+      telegram: telegramService,
+      adminChatId: ADMIN_CHAT_ID,
+      startCooldownMinutes: CONTRACTOR_START_COOLDOWN_MINUTES,
+      message,
+    });
+    logEvent('info', '[telegram:inbound]', {
+      event:   'message_handled',
+      kind:    result.kind ?? null,
+      handled: Boolean(result.handled),
+      reason:  result.reason ?? null,
+      chat_id: message?.chat?.id ?? message?.from?.id ?? null,
+    });
+  } catch (err) {
+    logEvent('error', '[telegram:inbound]', {
+      event: 'message_handler_error',
+      error: err.message,
+      chat_id: message?.chat?.id ?? message?.from?.id ?? null,
+    });
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Accept handler

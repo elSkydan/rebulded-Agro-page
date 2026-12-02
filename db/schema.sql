@@ -107,6 +107,14 @@ CREATE INDEX IF NOT EXISTS idx_workers_city_priority
 -- telegram_chat_id already has a UNIQUE btree index — no separate idx needed.
 DROP INDEX IF EXISTS idx_workers_telegram;
 
+-- ── TELEGRAM INBOUND COOLDOWNS (#62) ─────────────────────────
+-- Rate-limits admin notifications for repeated /start from the same chat.
+CREATE TABLE IF NOT EXISTS telegram_inbound_cooldowns (
+  chat_id                     BIGINT PRIMARY KEY,
+  last_start_admin_notify_at  TIMESTAMPTZ,
+  updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ── LEADS ────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS leads (

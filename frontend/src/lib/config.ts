@@ -34,11 +34,17 @@ export const siteConfig = {
     process.env.NEXT_PUBLIC_GOOGLE_REVIEWS_URL ??
     'https://www.google.com/maps/search/?api=1&query=Agro+Aggregator+Kharkiv',
   /**
-   * Telegram deep-link for contractors who want to join.
-   * Replace with the real bot username / start param.
+   * Telegram deep-link for contractors (`/start contractor`).
+   * Prefer NEXT_PUBLIC_CONTRACTOR_BOT_URL, else build from
+   * NEXT_PUBLIC_TELEGRAM_BOT_USERNAME (no @). Empty → page falls back to phone.
    */
-  contractorBotUrl:
-    process.env.NEXT_PUBLIC_CONTRACTOR_BOT_URL ?? 'https://t.me/AgroAggregatorBot?start=contractor',
+  contractorBotUrl: (() => {
+    const explicit = process.env.NEXT_PUBLIC_CONTRACTOR_BOT_URL?.trim();
+    if (explicit) return explicit;
+    const user = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.replace(/^@/, '').trim();
+    if (user) return `https://t.me/${user}?start=contractor`;
+    return '';
+  })(),
   /** Legal entity stubs — replace with real FOP details before production legal use. */
   legal: {
     entityName: process.env.NEXT_PUBLIC_LEGAL_ENTITY_NAME ?? 'ФОП «Agro Aggregator» (чернетка)',

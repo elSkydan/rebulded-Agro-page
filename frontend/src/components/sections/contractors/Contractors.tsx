@@ -65,17 +65,28 @@ export function Contractors() {
         <div className="rounded-2xl bg-primary p-6 sm:p-8 text-center">
           <h2 className="text-white text-lg font-bold mb-2">Готові підключитися?</h2>
           <p className="text-white/80 text-sm mb-5">
-            Напишіть у Telegram — менеджер відповість і проведе коротку перевірку.
+            {siteConfig.contractorBotUrl
+              ? 'Відкрийте бота, натисніть Start і опишіть техніку — менеджер отримає заявку в Telegram.'
+              : 'Зателефонуйте нам — менеджер проведе коротку перевірку і підключить до бота.'}
           </p>
-          <a
-            href={siteConfig.contractorBotUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 min-h-11 bg-white text-primary font-semibold px-5 py-3 rounded-xl hover:bg-gray-50 transition-colors"
-          >
-            <MessageCircle className="w-5 h-5" aria-hidden="true" />
-            Написати в Telegram-бот
-          </a>
+          {siteConfig.contractorBotUrl ? (
+            <a
+              href={siteConfig.contractorBotUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 min-h-11 bg-white text-primary font-semibold px-5 py-3 rounded-xl hover:bg-gray-50 transition-colors"
+            >
+              <MessageCircle className="w-5 h-5" aria-hidden="true" />
+              Написати в Telegram-бот
+            </a>
+          ) : (
+            <a
+              href={`tel:${siteConfig.phone}`}
+              className="inline-flex items-center justify-center gap-2 min-h-11 bg-white text-primary font-semibold px-5 py-3 rounded-xl hover:bg-gray-50 transition-colors"
+            >
+              Зателефонувати {siteConfig.phoneDisplay}
+            </a>
+          )}
         </div>
       </div>
     </section>

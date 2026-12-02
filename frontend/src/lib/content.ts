@@ -205,7 +205,9 @@ export const CONTRACTOR_REQUIREMENTS = [
 export const CONTRACTOR_STEPS = [
   {
     title: 'Заявка в Telegram',
-    body: 'Напишіть боту, коротко опишіть техніку, район виїзду і досвід.',
+    body:
+      'Відкрийте бота, натисніть Start і коротко опишіть техніку, район виїзду та досвід. ' +
+      'Менеджер отримає ваш chat_id і текст у Telegram.',
   },
   {
     title: 'Перевірка',
