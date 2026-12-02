@@ -5,6 +5,12 @@ import { MessageSquareText, Phone, RefreshCw } from 'lucide-react';
 import { AdminApiError, createAdminApi } from '@/lib/admin/api';
 import { formatArea, formatKyivDateTime, formatMoney } from '@/lib/admin/format';
 import {
+  DEFAULT_STATS_PERIOD,
+  STATS_PERIOD_OPTIONS,
+  formatConversion,
+  type StatsPeriodOption,
+} from '@/lib/admin/statsFormat';
+import {
   ASSIGNABLE_LEAD_STATUSES,
   CANCELABLE_LEAD_STATUSES,
   COMPLETABLE_LEAD_STATUSES,
@@ -13,6 +19,8 @@ import {
   SERVICE_TYPE_LABELS,
   leadWorkerLabel,
   type Lead,
+  type LeadFunnelStats,
+  type LeadServiceType,
   type LeadStats,
   type LeadStatus,
   type Worker,
@@ -78,6 +86,7 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [loadingMore, setLoadingMore] = useState(false);
   const [stats, setStats] = useState<LeadStats | null>(null);
+  const [statsPeriod, setStatsPeriod] = useState<StatsPeriodOption>(DEFAULT_STATS_PERIOD);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [cancelingId, setCancelingId] = useState<number | null>(null);
   const [completingId, setCompletingId] = useState<number | null>(null);
@@ -103,12 +112,12 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
 
   const fetchStats = useCallback(async () => {
     try {
-      setStats(await api.getStats());
+      setStats(await api.getStats(statsPeriod));
     } catch (err) {
       // The summary is secondary: surface auth problems, otherwise keep the list usable.
       handleError(err, '');
     }
-  }, [api, handleError]);
+  }, [api, handleError, statsPeriod]);
 
   const fetchFirstPage = useCallback(
     async (status: LeadStatus | '') => {
@@ -129,11 +138,15 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
   );
 
   useEffect(() => {
-    // Initial fetch; state is only set after the requests resolve.
+    // Initial / token change — do not reset the list when only the funnel period changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchFirstPage('');
+  }, [fetchFirstPage]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchStats();
-  }, [fetchFirstPage, fetchStats]);
+  }, [fetchStats]);
 
   function changeFilter(next: LeadStatus | '') {
     setStatusFilter(next);
@@ -261,6 +274,12 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
   return (
     <section>
       <StatsBar stats={stats} />
+      <FunnelStats
+        period={statsPeriod}
+        onPeriodChange={setStatsPeriod}
+        funnel={stats?.funnel ?? null}
+        loaded={stats != null}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <h1 className="text-2xl font-bold text-gray-900">
@@ -377,7 +396,7 @@ function StatsBar({ stats }: { stats: LeadStats | null }) {
     { label: 'Активні виконавці', value: num(stats?.active_workers) },
   ];
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
       {tiles.map((t) => (
         <div
           key={t.label}
@@ -391,6 +410,114 @@ function StatsBar({ stats }: { stats: LeadStats | null }) {
           </p>
         </div>
       ))}
+    </div>
+  );
+}
+
+function serviceLabel(serviceType: string): string {
+  return SERVICE_TYPE_LABELS[serviceType as LeadServiceType] ?? serviceType;
+}
+
+export function FunnelStats({
+  period,
+  onPeriodChange,
+  funnel,
+  loaded,
+}: {
+  period: StatsPeriodOption;
+  onPeriodChange: (p: StatsPeriodOption) => void;
+  funnel: LeadFunnelStats | null;
+  loaded: boolean;
+}) {
+  const n = (v: number | undefined) => (!loaded || funnel == null ? undefined : (v ?? 0));
+  const statusTiles: { label: string; value: number | undefined }[] = [
+    { label: 'За період', value: n(funnel?.total) },
+    { label: 'Прийняті зараз', value: n(funnel?.accepted) },
+    { label: 'Виконані', value: n(funnel?.completed) },
+    { label: "Не зв'язались", value: n(funnel?.failed_contact) },
+    { label: 'Скасовані', value: n(funnel?.canceled) },
+    { label: 'Без виконавця (період)', value: n(funnel?.unassigned) },
+  ];
+
+  return (
+    <div className="mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <h2 className="text-sm font-semibold text-gray-700">Воронка та виручка</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="stats-period" className="text-sm font-medium text-gray-600">
+            Період
+          </label>
+          <select
+            id="stats-period"
+            value={period}
+            onChange={(e) => onPeriodChange(e.target.value as StatsPeriodOption)}
+            className="min-h-11 min-w-[9.5rem] rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none"
+          >
+            {STATS_PERIOD_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
+        {statusTiles.map((t) => (
+          <div
+            key={t.label}
+            role="group"
+            aria-label={t.label}
+            className="rounded-2xl border border-gray-200 bg-white p-4 min-w-0"
+          >
+            <p className="text-xs font-medium text-gray-500 leading-snug">{t.label}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-gray-900">{t.value ?? '—'}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+        <div role="group" aria-label="Конверсія прийняття" className="rounded-2xl border border-gray-200 bg-white p-4 min-w-0">
+          <p className="text-xs font-medium text-gray-500">Прийнято / усього</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-gray-900">
+            {!loaded || funnel == null ? '—' : formatConversion(funnel.conversion_accepted)}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            Досягли прийняття: {!loaded || funnel == null ? '—' : funnel.reached_accepted}
+          </p>
+        </div>
+        <div role="group" aria-label="Конверсія виконання" className="rounded-2xl border border-gray-200 bg-white p-4 min-w-0">
+          <p className="text-xs font-medium text-gray-500">Виконано / прийнято</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-gray-900">
+            {!loaded || funnel == null ? '—' : formatConversion(funnel.conversion_completed)}
+          </p>
+        </div>
+        <div role="group" aria-label="Виручка" className="rounded-2xl border border-gray-200 bg-white p-4 min-w-0">
+          <p className="text-xs font-medium text-gray-500">Виручка (виконані)</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-gray-900 break-words">
+            {!loaded || funnel == null ? '—' : formatMoney(funnel.completed_revenue)}
+          </p>
+        </div>
+      </div>
+
+      {funnel && funnel.by_service.length > 0 && (
+        <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+          <p className="px-4 pt-3 pb-2 text-xs font-medium text-gray-500">За послугами</p>
+          <div className="divide-y divide-gray-100">
+            {funnel.by_service.map((row) => (
+              <div
+                key={row.service_type}
+                className="px-4 py-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm"
+              >
+                <span className="font-medium text-gray-800 min-w-0">{serviceLabel(row.service_type)}</span>
+                <span className="tabular-nums text-gray-600">
+                  {row.total} · виконано {row.completed} · {formatMoney(row.revenue)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

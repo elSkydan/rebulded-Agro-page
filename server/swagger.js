@@ -332,11 +332,23 @@ const spec = {
     '/api/leads/stats': {
       get: {
         tags: ['Leads'],
-        summary: 'Admin summary tiles (also available as /api/leads/debug/stats)',
+        summary: 'Admin summary tiles + optional funnel (#61)',
+        description:
+          'Live operational tiles always. With ?period=today|7d|30d|all also returns nested funnel ' +
+          'for leads created in that Europe/Kiev window. Alias: /api/leads/debug/stats.',
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: 'period',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['today', '7d', '30d', 'all'] },
+            description: 'When set, adds nested `funnel` (created_at cohort). Omit for legacy tiles only.',
+          },
+        ],
         responses: {
           200: {
-            description: 'Counters aligned with Заявки badges',
+            description: 'Counters aligned with Заявки badges; optional funnel when period is set',
             content: {
               'application/json': {
                 schema: {
@@ -347,8 +359,56 @@ const spec = {
                     pending_leads:  { type: 'integer', example: 3, description: 'status IN (new, assigned)' },
                     unassigned_leads: { type: 'integer', example: 1, description: 'status = unassigned (= badge «Без виконавця»)' },
                     today_leads:    { type: 'integer', example: 4, description: 'Created on the current Europe/Kiev calendar day' },
+                    funnel: {
+                      type: 'object',
+                      description: 'Present only when ?period= is provided',
+                      properties: {
+                        period: { type: 'string', enum: ['today', '7d', '30d', 'all'] },
+                        total: { type: 'integer' },
+                        accepted: { type: 'integer' },
+                        completed: { type: 'integer' },
+                        failed_contact: { type: 'integer' },
+                        canceled: { type: 'integer' },
+                        unassigned: { type: 'integer' },
+                        reached_accepted: {
+                          type: 'integer',
+                          description: 'accepted + completed + failed_contact (funnel stage)',
+                        },
+                        conversion_accepted: {
+                          type: 'number',
+                          nullable: true,
+                          description: 'reached_accepted / total; null if total=0',
+                        },
+                        conversion_completed: {
+                          type: 'number',
+                          nullable: true,
+                          description: 'completed / reached_accepted; null if reached_accepted=0',
+                        },
+                        completed_revenue: { type: 'number', description: 'SUM(total_price) where completed' },
+                        by_service: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              service_type: { type: 'string' },
+                              total: { type: 'integer' },
+                              completed: { type: 'integer' },
+                              revenue: { type: 'number' },
+                            },
+                          },
+                        },
+                      },
+                    },
                   },
                 },
+              },
+            },
+          },
+          400: {
+            description: 'Invalid period',
+            content: {
+              'application/json': {
+                example: { error: 'Invalid period "week". Allowed: today, 7d, 30d, all', code: 'INVALID_PERIOD' },
               },
             },
           },

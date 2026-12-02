@@ -76,14 +76,17 @@
 | Edit city | MEDIUM | Update delivery settings |
 | Toggle city active | MEDIUM | Enable/disable city for lead intake |
 
-#### 3.4 Dashboard
-| Widget | Priority |
-|--------|----------|
-| Today's lead count | CRITICAL |
-| Leads by status (pie/bar) | HIGH |
-| Unassigned leads alert | CRITICAL |
-| Active workers count | HIGH |
-| Avg assignment response time | MEDIUM |
+#### 3.4 Dashboard / summary tiles (implemented on Заявки)
+| Widget | Priority | Notes |
+|--------|----------|-------|
+| Today's lead count | CRITICAL | Live tile `today_leads` (Europe/Kiev) |
+| Pending / unassigned / active workers | CRITICAL | Live tiles; meanings must match list badges |
+| Funnel + revenue for period | HIGH | `#61` — selector today / 7d / 30d / all via `GET /api/leads/stats?period=` |
+| Status counts in cohort | HIGH | accepted / completed / failed_contact / canceled / unassigned |
+| Conversions | HIGH | accepted÷total and completed÷accepted; `null` → «—» |
+| Completed revenue | HIGH | `SUM(total_price)` for `completed` in the cohort |
+| Breakdown by service | MEDIUM | Optional `funnel.by_service` |
+| Avg assignment response time | MEDIUM | Not implemented yet |
 
 ---
 

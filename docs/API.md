@@ -176,6 +176,86 @@ Public endpoints (lead submission, city list, Telegram webhook) require no auth.
 
 ---
 
+### `GET /api/leads/stats` (Admin)
+
+**Description:** Live operational tiles for the Заявки UI, plus an optional cohort funnel (#61). Alias: `GET /api/leads/debug/stats`.
+
+**Auth:** Bearer token required
+
+**Query Parameters:**
+```
+?period=today|7d|30d|all   // optional. Absent = legacy tiles only (backward compatible).
+```
+
+Period windows use the lead’s `created_at` calendar date in `Europe/Kiev`:
+- `today` — Kiev calendar day equals today
+- `7d` — last 7 inclusive Kiev days (`today` … `today - 6`)
+- `30d` — last 30 inclusive Kiev days
+- `all` — no date filter
+
+**Response 200 (no `period`) — live tiles only:**
+```json
+{
+  "total_leads": 120,
+  "active_workers": 8,
+  "pending_leads": 3,
+  "unassigned_leads": 1,
+  "today_leads": 4
+}
+```
+
+Tile semantics (unchanged when `period` is set):
+| Field | Meaning |
+|-------|---------|
+| `pending_leads` | `status IN ('new','assigned')` |
+| `unassigned_leads` | `status = 'unassigned'` (badge «Без виконавця») |
+| `today_leads` | created on the current Europe/Kiev calendar day |
+| `active_workers` | `workers.is_active = TRUE` |
+
+**Response 200 (with `period`) — same tiles + nested `funnel`:**
+```json
+{
+  "total_leads": 120,
+  "active_workers": 8,
+  "pending_leads": 3,
+  "unassigned_leads": 1,
+  "today_leads": 4,
+  "funnel": {
+    "period": "7d",
+    "total": 40,
+    "accepted": 5,
+    "completed": 12,
+    "failed_contact": 3,
+    "canceled": 2,
+    "unassigned": 1,
+    "reached_accepted": 20,
+    "conversion_accepted": 0.5,
+    "conversion_completed": 0.6,
+    "completed_revenue": 21600,
+    "by_service": [
+      { "service_type": "ogorod", "total": 25, "completed": 8, "revenue": 14400 }
+    ]
+  }
+}
+```
+
+Funnel rules:
+- Cohort = leads **created** in the period (not “status changed in period”).
+- Status counts (`accepted`, `completed`, …) = **current** status of that cohort.
+- `reached_accepted` = current status in `accepted|completed|failed_contact` (once accepted, completed/failed still count).
+- `conversion_accepted` = `reached_accepted / total`; `conversion_completed` = `completed / reached_accepted`.
+- Either conversion is `null` when the denominator is 0 (UI shows «—», never NaN).
+- `completed_revenue` = `SUM(total_price)` where status is `completed`.
+
+**Errors:**
+| Code | Body | Reason |
+|------|------|--------|
+| 400 | `{"error":"…","code":"INVALID_PERIOD"}` | Unknown `period` |
+| 401 | | Missing/invalid auth token |
+| 500 | | DB error |
+
+---
+
 ### `GET /api/leads/:id` (Admin)
 
 **Description:** Get a single lead with full assignment history.
