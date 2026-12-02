@@ -119,6 +119,23 @@ export function fakeBackend(opts: Options = {}) {
       stats.pending_leads = Math.max(0, stats.pending_leads - 1);
       return json(200, { lead_id: lead.id, status: 'canceled' });
     }
+    const complete = pathname.match(/^\/api\/leads\/(\d+)\/complete$/);
+    if (complete && method === 'PATCH') {
+      const lead = leads.find((l) => l.id === Number(complete[1]));
+      if (!lead) return json(404, { error: 'Lead not found', code: 'NOT_FOUND' });
+      if (lead.status === 'completed') {
+        return json(200, { lead_id: lead.id, status: 'completed', already_resolved: true });
+      }
+      if (lead.status !== 'accepted') {
+        return json(400, {
+          error: `Lead ${lead.id} cannot be resolved from status "${lead.status}"`,
+          code: 'INVALID_TRANSITION',
+        });
+      }
+      lead.status = 'completed';
+      stats.pending_leads = Math.max(0, stats.pending_leads - 1);
+      return json(200, { lead_id: lead.id, status: 'completed', already_resolved: false });
+    }
     const assign = pathname.match(/^\/api\/leads\/(\d+)\/assign$/);
     if (assign && method === 'POST') {
       const lead = leads.find((l) => l.id === Number(assign[1]));

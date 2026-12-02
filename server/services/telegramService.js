@@ -41,7 +41,7 @@ class TelegramDeliveryError extends Error {
 // Message texts — Ukrainian, see ./telegramTexts.js
 // ---------------------------------------------------------------------------
 
-const { BUTTONS, ADMIN, buildLeadText } = require('./telegramTexts');
+const { BUTTONS, ADMIN, WORKER, buildLeadText } = require('./telegramTexts');
 
 // ---------------------------------------------------------------------------
 // TelegramService class
@@ -393,23 +393,45 @@ class TelegramService {
   }
 
   /**
-   * Edit an existing worker message and clear its inline keyboard.
+   * Inline keyboard for accepted-lead outcomes (complete / no contact).
+   * @param {number} leadId
+   * @param {number} workerId
+   */
+  buildOutcomeKeyboard(leadId, workerId) {
+    return {
+      inline_keyboard: [[
+        {
+          text: BUTTONS.complete,
+          callback_data: JSON.stringify({ l: leadId, w: workerId, a: 'complete' }),
+        },
+        {
+          text: BUTTONS.noContact,
+          callback_data: JSON.stringify({ l: leadId, w: workerId, a: 'fail_contact' }),
+        },
+      ]],
+    };
+  }
+
+  /**
+   * Edit an existing worker message.
+   * Pass `replyMarkup` to keep/set buttons; omit (default) to clear the keyboard.
    * Never throws — message editing is always non-critical.
    *
    * @param {string|number|bigint|null} chatId
    * @param {number|null}               messageId
    * @param {string}                    text
+   * @param {object|null}               [replyMarkup]
    */
-  async editMessageText(chatId, messageId, text) {
+  async editMessageText(chatId, messageId, text, replyMarkup = { inline_keyboard: [] }) {
     if (!this.isValidChatId(chatId) || !messageId) return;
 
     try {
       await this._post('editMessageText', {
-        chat_id:    this._serializeChatId(chatId),
-        message_id: messageId,
+        chat_id:      this._serializeChatId(chatId),
+        message_id:   messageId,
         text,
-        parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [] },
+        parse_mode:   'HTML',
+        reply_markup: replyMarkup ?? { inline_keyboard: [] },
       });
     } catch (err) {
       // Common non-fatal: 400 "message is not modified", 400 "message to edit not found"
@@ -423,6 +445,29 @@ class TelegramService {
         error_desc: err.message,
         timestamp:  new Date().toISOString(),
       }));
+    }
+  }
+
+  /**
+   * Send a short reminder with outcome buttons (never throws).
+   * @returns {Promise<number|null>} message_id
+   */
+  async sendOutcomeReminder(chatId, leadId, workerId) {
+    if (!this.isValidChatId(chatId)) return null;
+    try {
+      const result = await this._post('sendMessage', {
+        chat_id:      this._serializeChatId(chatId),
+        text:         WORKER.reminderTitle(leadId),
+        parse_mode:   'HTML',
+        reply_markup: this.buildOutcomeKeyboard(leadId, workerId),
+      });
+      return result?.message_id ?? null;
+    } catch (err) {
+      console.error(
+        `[TelegramService] sendOutcomeReminder failed (lead ${leadId}):`,
+        err.message
+      );
+      return null;
     }
   }
 

@@ -47,27 +47,46 @@ function formatArea(area) {
 
 const OFFER_FOOTER    = '⏰ Дайте відповідь протягом 3 хвилин.';
 const CONTACTS_HIDDEN = '🔒 Ім’я та телефон клієнта з’являться після «Прийняти».';
-const ACCEPTED_FOOTER = '✅ <b>Ви прийняли заявку. Зателефонуйте клієнту зараз!</b>';
+const ACCEPTED_FOOTER =
+  '✅ <b>Ви прийняли заявку. Зателефонуйте клієнту зараз!</b>\n' +
+  'Коли закінчите — натисніть «Виконано» або «Не вдалося звʼязатись».';
+const REMINDER_FOOTER = '⏰ <b>Ви звʼязались з клієнтом?</b> Позначте результат кнопками нижче.';
+const COMPLETED_FOOTER = '✅ <b>Заявку позначено як виконану. Дякуємо!</b>';
+const FAILED_CONTACT_FOOTER = '📵 <b>Заявку позначено: не вдалося звʼязатись з клієнтом.</b>';
 
 /**
- * Lead text in one of three modes:
- *   'offer'    — sent to a worker with Accept/Reject buttons; no client contacts.
- *   'accepted' — the winner's message after Accept; with name and phone.
- *   'admin'    — admin fallback copy; with name and phone, no call to action.
+ * Lead text in one of several modes:
+ *   'offer'          — Accept/Reject; no client contacts.
+ *   'accepted'       — after Accept; contacts + outcome buttons.
+ *   'reminder'       — 30 min nudge; contacts + outcome buttons.
+ *   'completed'      — terminal success copy.
+ *   'failed_contact' — terminal no-contact copy.
+ *   'admin'          — admin fallback; contacts, no CTA.
  *
  * @param {number}      leadId
- * @param {object|null} lead  — { name, phone_normalized, service_type, area,
- *                                total_price, city_name, city_id, out_of_city, comment }
- * @param {'offer'|'accepted'|'admin'} [mode='offer']
+ * @param {object|null} lead
+ * @param {'offer'|'accepted'|'reminder'|'completed'|'failed_contact'|'admin'} [mode='offer']
  * @returns {string} Telegram HTML
  */
 function buildLeadText(leadId, lead, mode = 'offer') {
-  const showContacts = mode === 'accepted' || mode === 'admin';
+  const showContacts =
+    mode === 'accepted' ||
+    mode === 'reminder' ||
+    mode === 'completed' ||
+    mode === 'failed_contact' ||
+    mode === 'admin';
 
   if (!lead) {
-    if (mode === 'accepted') {
+    if (mode === 'accepted' || mode === 'reminder') {
       return `✅ <b>Заявка #${leadId} ваша.</b>\n\n` +
-        'Не вдалося завантажити контакти клієнта — зверніться до адміністратора.';
+        'Не вдалося завантажити контакти клієнта — зверніться до адміністратора.\n\n' +
+        (mode === 'reminder' ? REMINDER_FOOTER : ACCEPTED_FOOTER);
+    }
+    if (mode === 'completed') {
+      return `✅ <b>Заявка #${leadId} — виконано.</b>`;
+    }
+    if (mode === 'failed_contact') {
+      return `📵 <b>Заявка #${leadId} — не вдалося звʼязатись.</b>`;
     }
     return `📋 <b>Нова заявка #${leadId}</b>` + (mode === 'offer' ? `\n\n${OFFER_FOOTER}` : '');
   }
@@ -94,28 +113,38 @@ function buildLeadText(leadId, lead, mode = 'offer') {
 
   lines.push(``, `💰 <b>Ціна:</b> ${escapeHtml(lead.total_price)} грн`);
 
-  if (mode === 'offer')    lines.push(``, CONTACTS_HIDDEN, OFFER_FOOTER);
-  if (mode === 'accepted') lines.push(``, ACCEPTED_FOOTER);
+  if (mode === 'offer')          lines.push(``, CONTACTS_HIDDEN, OFFER_FOOTER);
+  if (mode === 'accepted')       lines.push(``, ACCEPTED_FOOTER);
+  if (mode === 'reminder')       lines.push(``, REMINDER_FOOTER);
+  if (mode === 'completed')      lines.push(``, COMPLETED_FOOTER);
+  if (mode === 'failed_contact') lines.push(``, FAILED_CONTACT_FOOTER);
 
   return lines.join('\n');
 }
 
 const BUTTONS = {
-  accept: 'Прийняти ✅',
-  reject: 'Відмовитись ❌',
+  accept:    'Прийняти ✅',
+  reject:    'Відмовитись ❌',
+  complete:  '✅ Виконано',
+  noContact: '📵 Не вдалося звʼязатись',
 };
 
 /** Texts the worker's message is replaced with, and callback toasts. */
 const WORKER = {
-  takenByOther:   (leadId) => `Заявку #${leadId} прийняв інший виконавець.`,
-  alreadyTaken:   (leadId) => `Заявку #${leadId} вже прийнято.`,
-  declined:       (leadId) => `Заявка #${leadId} — ви відмовились.`,
-  toastAccepted:  'Заявку прийнято! 🎉',
-  toastTaken:     'Заявку вже прийняв інший виконавець.',
-  toastConfirmed: 'Вже підтверджено ✅',
-  toastDeclined:  'Ви відмовились від заявки.',
-  invalidButton:  'Некоректні дані кнопки.',
-  unknownAction:  'Невідома дія.',
+  takenByOther:      (leadId) => `Заявку #${leadId} прийняв інший виконавець.`,
+  alreadyTaken:      (leadId) => `Заявку #${leadId} вже прийнято.`,
+  declined:          (leadId) => `Заявка #${leadId} — ви відмовились.`,
+  toastAccepted:     'Заявку прийнято! 🎉',
+  toastTaken:        'Заявку вже прийняв інший виконавець.',
+  toastConfirmed:    'Вже підтверджено ✅',
+  toastDeclined:     'Ви відмовились від заявки.',
+  toastCompleted:    'Позначено як виконано ✅',
+  toastFailedContact: 'Позначено: не вдалося звʼязатись',
+  toastAlreadyDone:  'Статус уже оновлено.',
+  reminderTitle:     (leadId) =>
+    `⏰ Нагадування по заявці #${leadId}\n\nВи звʼязались з клієнтом? Оберіть результат:`,
+  invalidButton:     'Некоректні дані кнопки.',
+  unknownAction:     'Невідома дія.',
 };
 
 /**
@@ -135,10 +164,12 @@ function getCallbackErrorMessage(err) {
 
     case 'INVALID_TRANSITION': {
       const s = err.leadStatus ?? '';
-      if (s === 'accepted')   return 'Цю заявку вже прийнято.';
-      if (s === 'timeout')    return 'Час на відповідь вийшов — заявку передано далі.';
-      if (s === 'canceled')   return 'Заявку скасовано.';
-      if (s === 'unassigned') return 'Ця заявка вже недоступна.';
+      if (s === 'accepted')       return 'Цю заявку вже прийнято.';
+      if (s === 'completed')      return 'Заявку вже позначено як виконану.';
+      if (s === 'failed_contact') return 'Заявку вже закрито (не вдалося звʼязатись).';
+      if (s === 'timeout')        return 'Час на відповідь вийшов — заявку передано далі.';
+      if (s === 'canceled')       return 'Заявку скасовано.';
+      if (s === 'unassigned')     return 'Ця заявка вже недоступна.';
       return 'Ця заявка вже недоступна (статус змінився).';
     }
 

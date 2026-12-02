@@ -9,26 +9,26 @@
  *   • Responds HTTP 200 immediately — Telegram MUST receive 200 quickly or
  *     it will retry the update, causing duplicate processing.
  *   • All async processing runs inside setImmediate() after the response.
- *   • Identity is verified BEFORE any DB write for BOTH Accept and Reject,
- *     using the shared verifyWorkerTelegramIdentity helper.  This replaces
- *     the previous asymmetry where Accept skipped the telegram_chat_id check.
+ *   • Identity is verified BEFORE any DB write for Accept / Reject / outcomes,
+ *     using the shared verifyWorkerTelegramIdentity helper.
  *   • User-facing errors are mapped to friendly Telegram toast messages via
  *     answerCallbackQuery.  Internal details NEVER reach the user.
  *
- * Callback data format (set by telegramService.sendLeadToWorker):
- *   { l: leadId, w: workerId, a: 'accept' | 'reject' }
+ * Callback data format:
+ *   { l: leadId, w: workerId, a: 'accept' | 'reject' | 'complete' | 'fail_contact' }
  *
  * Flows:
- *   accept → verifyIdentity → acceptLead → editMessage (winner) + notifyAdmin
- *                           → editMessage (all losers, fire-and-forget)
- *   reject → verifyIdentity → applyWorkerResponse (marks rejected + reassigns)
- *                           → editMessage (decliner)
+ *   accept       → verifyIdentity → acceptLead → editMessage (contacts + outcome buttons)
+ *   reject       → verifyIdentity → applyWorkerResponse → editMessage (decliner)
+ *   complete     → verifyIdentity → resolveAcceptedLead(completed)
+ *   fail_contact → verifyIdentity → resolveAcceptedLead(failed_contact)
  */
 
 const express                          = require('express');
 const router                           = express.Router();
 const { acceptLead,
         applyWorkerResponse,
+        resolveAcceptedLead,
         verifyWorkerTelegramIdentity } = require('../services/assignmentService');
 const telegramService                  = require('../services/telegramService');
 const { ADMIN_CHAT_ID }                = require('../../config/config');
@@ -53,13 +53,32 @@ function logEvent(level, prefix, data) {
   (level === 'error' ? console.error : console.log)(`${prefix} ${line}`);
 }
 
+async function fetchLeadForMessage(leadId) {
+  try {
+    const { rows } = await pool.query(
+      `SELECT l.name, l.phone_normalized, l.service_type, l.area,
+              l.total_price, l.city_id, l.out_of_city, l.comment,
+              c.name AS city_name
+       FROM   leads l
+       LEFT JOIN cities c ON c.id = l.city_id
+       WHERE  l.id = $1`,
+      [leadId]
+    );
+    return rows[0] ?? null;
+  } catch (err) {
+    console.error(
+      `[telegram:error] lead fetch failed (lead ${leadId}):`,
+      err.message
+    );
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/telegram/webhook
 // ---------------------------------------------------------------------------
 
 // Middleware 1 — raw request logger.
-// Fires BEFORE any validation so even malformed or misrouted updates appear
-// in logs.  Gate behind process.env.DEBUG once integration is confirmed.
 router.post('/webhook', (req, res, next) => {
   console.log('[telegram:webhook] incoming update:', JSON.stringify(req.body));
   next();
@@ -120,13 +139,22 @@ router.post('/webhook', (req, res) => {
         await handleAccept({ leadId, workerId, telegramChatId, messageId, callbackQueryId });
       } else if (action === 'reject') {
         await handleReject({ leadId, workerId, telegramChatId, messageId, callbackQueryId });
+      } else if (action === 'complete') {
+        await handleOutcome({
+          leadId, workerId, telegramChatId, messageId, callbackQueryId,
+          outcome: 'completed',
+        });
+      } else if (action === 'fail_contact') {
+        await handleOutcome({
+          leadId, workerId, telegramChatId, messageId, callbackQueryId,
+          outcome: 'failed_contact',
+        });
       } else {
         console.error('[telegram:webhook] unknown action:', action);
         await telegramService.answerCallback(callbackQueryId, WORKER.unknownAction).catch(() => {});
       }
 
     } catch (err) {
-      // Outer safety net — catches errors from handleAccept / handleReject
       logEvent('error', '[telegram:error]', {
         event:  'unhandled_webhook_error',
         error:  err.message,
@@ -149,56 +177,35 @@ router.post('/webhook', (req, res) => {
 // ---------------------------------------------------------------------------
 
 async function handleAccept({ leadId, workerId, telegramChatId, messageId, callbackQueryId }) {
-
-  // ── Identity verification (unified with reject path) ─────────────────────
-  // Both Accept and Reject verify the Telegram user pressing the button
-  // matches the worker recorded in the DB.  Throws WORKER_IDENTITY_MISMATCH
-  // (statusCode 403) if the chat_id does not match.
   await verifyWorkerTelegramIdentity(workerId, telegramChatId);
 
   const result = await acceptLead(workerId, leadId);
 
   if (result.result === 'success') {
-    // Fetch lead details for rich confirmation text.
-    // This lightweight read runs after the accept transaction committed — non-fatal.
-    let leadData = null;
-    try {
-      const { rows } = await pool.query(
-        `SELECT l.name, l.phone_normalized, l.service_type, l.area,
-                l.total_price, l.city_id, l.out_of_city, l.comment,
-                c.name AS city_name
-         FROM   leads l
-         LEFT JOIN cities c ON c.id = l.city_id
-         WHERE  l.id = $1`,
-        [leadId]
-      );
-      leadData = rows[0] ?? null;
-    } catch (err) {
-      console.error(
-        `[telegram:error] lead fetch for accept confirmation failed (lead ${leadId}):`,
-        err.message
-      );
-    }
-
-    // The client's name and phone are revealed only here, to the winner (#59).
-    // leadData === null (read failed) yields a "contact the admin" text.
+    const leadData = await fetchLeadForMessage(leadId);
     const confirmText = telegramService.buildLeadText(leadId, leadData, 'accepted');
+    const outcomeKb = telegramService.buildOutcomeKeyboard(leadId, workerId);
 
     logEvent('info', '[telegram:callback]', {
       event:     'accept_success',
       lead_id:   leadId,
       worker_id: workerId,
+      already:   Boolean(result.alreadyAccepted),
     });
 
     await Promise.allSettled([
       messageId
-        ? telegramService.editMessageText(telegramChatId, messageId, confirmText)
+        ? telegramService.editMessageText(telegramChatId, messageId, confirmText, outcomeKb)
         : Promise.resolve(),
-      telegramService.notifyAdmin(ADMIN_CHAT_ID, leadId, ADMIN.reasons.acceptedBy(workerId)),
-      telegramService.answerCallback(callbackQueryId, WORKER.toastAccepted),
+      result.alreadyAccepted
+        ? Promise.resolve()
+        : telegramService.notifyAdmin(ADMIN_CHAT_ID, leadId, ADMIN.reasons.acceptedBy(workerId)),
+      telegramService.answerCallback(
+        callbackQueryId,
+        result.alreadyAccepted ? WORKER.toastConfirmed : WORKER.toastAccepted,
+      ),
     ]);
 
-    // Notify workers who lost the race (fire-and-forget; failures non-critical)
     for (const loser of (result.rejectedWorkers ?? [])) {
       if (!loser.message_id || !loser.telegram_chat_id) continue;
       telegramService
@@ -233,7 +240,6 @@ async function handleAccept({ leadId, workerId, telegramChatId, messageId, callb
     ]);
 
   } else {
-    // alreadyAccepted: idempotent second press from the same winner
     await telegramService.answerCallback(callbackQueryId, WORKER.toastConfirmed).catch(() => {});
   }
 }
@@ -243,12 +249,8 @@ async function handleAccept({ leadId, workerId, telegramChatId, messageId, callb
 // ---------------------------------------------------------------------------
 
 async function handleReject({ leadId, workerId, telegramChatId, messageId, callbackQueryId }) {
-
-  // ── Identity verification (same helper as Accept) ────────────────────────
   await verifyWorkerTelegramIdentity(workerId, telegramChatId);
 
-  // applyWorkerResponse verifies identity again inside its transaction
-  // (defense-in-depth) and handles post-commit reassignment safely.
   await applyWorkerResponse(leadId, workerId, telegramChatId, 'reject');
 
   logEvent('info', '[telegram:callback]', {
@@ -265,6 +267,41 @@ async function handleReject({ leadId, workerId, telegramChatId, messageId, callb
         )
       : Promise.resolve(),
     telegramService.answerCallback(callbackQueryId, WORKER.toastDeclined),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Outcome handler (complete / fail_contact) — #58
+// ---------------------------------------------------------------------------
+
+async function handleOutcome({
+  leadId, workerId, telegramChatId, messageId, callbackQueryId, outcome,
+}) {
+  await verifyWorkerTelegramIdentity(workerId, telegramChatId);
+
+  const result = await resolveAcceptedLead(leadId, outcome, {
+    workerId,
+    source: 'worker',
+  });
+
+  const leadData = await fetchLeadForMessage(leadId);
+  const text = telegramService.buildLeadText(leadId, leadData, outcome);
+  const toast = result.alreadyResolved
+    ? WORKER.toastAlreadyDone
+    : (outcome === 'completed' ? WORKER.toastCompleted : WORKER.toastFailedContact);
+
+  logEvent('info', '[telegram:callback]', {
+    event:     outcome === 'completed' ? 'complete_success' : 'fail_contact_success',
+    lead_id:   leadId,
+    worker_id: workerId,
+    already:   Boolean(result.alreadyResolved),
+  });
+
+  await Promise.allSettled([
+    messageId
+      ? telegramService.editMessageText(telegramChatId, messageId, text)
+      : Promise.resolve(),
+    telegramService.answerCallback(callbackQueryId, toast),
   ]);
 }
 

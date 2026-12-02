@@ -12,7 +12,11 @@ module.exports = {
   ADMIN_TOKEN:           process.env.ADMIN_TOKEN                    || '',
   ACTIVE_LEAD_LIMIT:     Number(process.env.ACTIVE_LEAD_LIMIT)      || 3,
   TIMEOUT_MINUTES:       Number(process.env.TIMEOUT_MINUTES)        || 3,
+  /** Minutes after Accept before the worker gets a «did you contact?» reminder. */
   ACCEPTED_TTL_MINUTES:  Number(process.env.ACCEPTED_TTL_MINUTES)   || 30,
+  /** Minutes after Accept before auto `failed_contact` if still unresolved (#58). */
+  FAILED_CONTACT_TTL_MINUTES:
+    Number(process.env.FAILED_CONTACT_TTL_MINUTES) || 1440,
   SPAM_WINDOW_MINUTES:   Number(process.env.SPAM_WINDOW_MINUTES)    || 10,
   RATE_LIMIT_MAX:        Number(process.env.RATE_LIMIT_MAX)         || 5,
   RATE_LIMIT_WINDOW_MS:  Number(process.env.RATE_LIMIT_WINDOW_MS)   || 60000,

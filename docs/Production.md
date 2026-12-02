@@ -61,6 +61,7 @@ ADMIN_TOKEN=generate-a-strong-32-char-secret-here
 PORT=3000
 TIMEOUT_MINUTES=3
 ACCEPTED_TTL_MINUTES=30
+FAILED_CONTACT_TTL_MINUTES=1440
 SPAM_WINDOW_MINUTES=10
 ACTIVE_LEAD_LIMIT=3
 RATE_LIMIT_MAX=5
@@ -99,7 +100,8 @@ curl "https://api.telegram.org/bot{YOUR_TOKEN}/getWebhookInfo"
 | `ADMIN_TOKEN` | YES | `abc123xyz...` | Bearer auth — use 32+ random chars |
 | `PORT` | No | `3000` | Default: 3000 |
 | `TIMEOUT_MINUTES` | No | `3` | Assignment timeout |
-| `ACCEPTED_TTL_MINUTES` | No | `30` | Accepted lead expiry |
+| `ACCEPTED_TTL_MINUTES` | No | `30` | Reminder to worker after Accept |
+| `FAILED_CONTACT_TTL_MINUTES` | No | `1440` | Auto `failed_contact` after Accept (24h) |
 | `SPAM_WINDOW_MINUTES` | No | `10` | Duplicate phone window |
 | `ACTIVE_LEAD_LIMIT` | No | `3` | Max active leads per worker |
 | `RATE_LIMIT_MAX` | No | `5` | Requests per window |

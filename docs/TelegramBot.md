@@ -54,10 +54,19 @@
 2. Telegram sends callback_query to POST /api/telegram/webhook
 3. Backend parses: {l: lead_id, w: worker_id, a: 'accept'}
 4. Validates: worker.telegram_chat_id == callback_query.from.id
-5. assignmentService.updateStatus(lead_id, worker_id, 'accept')
+5. assignmentService.acceptLead(worker_id, lead_id)
    └── DB: UPDATE leads SET status='accepted'
-6. telegramService.answerCallbackQuery(id, "✅ Замовлення прийнято!")
-7. Optional: edit original message to show "Accepted" state
+6. Edit message: client contacts + buttons [✅ Виконано] [📵 Не вдалося звʼязатись]
+7. answerCallbackQuery: toast accepted
+```
+
+### Flow 2b: Worker Marks Outcome (#58)
+```
+1. Worker taps [✅ Виконано] or [📵 Не вдалося звʼязатись]
+2. callback_data: {l, w, a: 'complete'|'fail_contact'}
+3. verifyWorkerTelegramIdentity + resolveAcceptedLead(outcome, source:'worker')
+4. Edit message to terminal text; clear buttons
+5. Idempotent if already in that status; LEAD_NOT_YOURS for other workers
 ```
 
 ### Flow 3: Worker Rejects Lead

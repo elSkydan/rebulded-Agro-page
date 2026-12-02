@@ -7,8 +7,9 @@
  * GET    /api/leads             — admin, paginated
  * GET    /api/leads/stats       — admin summary (also /debug/stats alias)
  * GET    /api/leads/:id         — admin
- * POST   /api/leads/:id/assign  — admin, manual worker assign
- * PATCH  /api/leads/:id/cancel  — admin, restricted statuses
+ * POST   /api/leads/:id/assign   — admin, manual worker assign
+ * PATCH  /api/leads/:id/complete — admin, accepted → completed
+ * PATCH  /api/leads/:id/cancel   — admin, restricted statuses
  */
 
 const express  = require('express');
@@ -16,6 +17,7 @@ const router   = express.Router();
 const pool     = require('../../db/pool');
 const { calcPrice }                    = require('../services/pricingService');
 const assignmentService = require('../services/assignmentService');
+const { resolveAcceptedLead } = assignmentService;
 const telegramService                  = require('../services/telegramService');
 const rateLimiter                      = require('../middlewares/rateLimiter');
 const { validateLead, normalizePhone } = require('../middlewares/validateLead');
@@ -401,6 +403,36 @@ router.post('/:id/assign', auth, async (req, res) => {
     const status = err.statusCode ?? 500;
     if (status >= 500) {
       console.error(`[POST /leads/${id}/assign]`, err);
+      return res.status(500).json({ error: 'Database error' });
+    }
+    return res.status(status).json({
+      error: err.message,
+      code:  err.code ?? undefined,
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/leads/:id/complete  (admin) — accepted → completed (#58)
+// ---------------------------------------------------------------------------
+
+router.patch('/:id/complete', auth, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isFinite(id)) {
+    return res.status(400).json({ error: 'Invalid lead id', code: 'INVALID_INPUT' });
+  }
+
+  try {
+    const result = await resolveAcceptedLead(id, 'completed', { source: 'admin' });
+    return res.json({
+      lead_id: id,
+      status:  result.status,
+      already_resolved: Boolean(result.alreadyResolved),
+    });
+  } catch (err) {
+    const status = err.statusCode ?? 500;
+    if (status >= 500) {
+      console.error(`[PATCH /leads/${id}/complete]`, err);
       return res.status(500).json({ error: 'Database error' });
     }
     return res.status(status).json({

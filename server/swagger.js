@@ -380,6 +380,42 @@ const spec = {
       },
     },
 
+    '/api/leads/{id}/complete': {
+      patch: {
+        tags: ['Leads'],
+        summary: 'Mark an accepted lead as completed (admin)',
+        description: 'Allowed only when lead status is `accepted`. Idempotent if already `completed`.',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+        ],
+        responses: {
+          200: {
+            description: 'Lead completed',
+            content: {
+              'application/json': {
+                example: { lead_id: 42, status: 'completed', already_resolved: false },
+              },
+            },
+          },
+          400: {
+            description: 'Lead is not in accepted status',
+            content: {
+              'application/json': {
+                example: {
+                  error: 'Lead 42 cannot be resolved from status "assigned"',
+                  code: 'INVALID_TRANSITION',
+                },
+              },
+            },
+          },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          404: { $ref: '#/components/responses/NotFound' },
+          500: { $ref: '#/components/responses/ServerError' },
+        },
+      },
+    },
+
     '/api/leads/{id}/cancel': {
       patch: {
         tags: ['Leads'],

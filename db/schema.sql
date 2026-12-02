@@ -128,9 +128,15 @@ CREATE TABLE IF NOT EXISTS leads (
                           REFERENCES workers (id) ON DELETE SET NULL,
   out_of_city           BOOLEAN             NOT NULL DEFAULT FALSE,
   comment               TEXT,                          -- optional client note
+  -- Set when the worker was reminded to mark completed / no-contact (#58).
+  -- Must NOT bump updated_at — failed_contact TTL is measured from accept.
+  contact_reminder_sent_at TIMESTAMPTZ,
   created_at            TIMESTAMPTZ         NOT NULL DEFAULT NOW(),
   updated_at            TIMESTAMPTZ         NOT NULL DEFAULT NOW()
 );
+
+-- Catch up DBs created before contact_reminder_sent_at existed.
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS contact_reminder_sent_at TIMESTAMPTZ;
 
 -- Anti-spam: find duplicate by phone in last N minutes
 CREATE INDEX IF NOT EXISTS idx_leads_phone_created ON leads (phone_normalized, created_at DESC);

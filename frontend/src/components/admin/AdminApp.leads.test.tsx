@@ -183,6 +183,23 @@ describe('AdminApp — leads', () => {
     expect(within(leadRow(2)).queryByRole('button', { name: 'Призначити' })).toBeNull();
   });
 
+  it('marks an accepted lead as completed from the admin row', async () => {
+    const backend = fakeBackend({
+      leads: [makeLead({ status: 'accepted', worker_id: 1, worker_name: 'Іван' })],
+    });
+    const user = userEvent.setup();
+    render(<AdminApp />);
+    await screen.findByRole('heading', { name: 'Заявки (1)' });
+
+    await user.click(within(leadRow(41)).getByRole('button', { name: 'Виконано' }));
+
+    await waitFor(() => expect(within(leadRow(41)).getByText('Виконана')).toBeTruthy());
+    expect(backend.mutating()).toEqual([
+      { method: 'PATCH', url: '/api/leads/41/complete', body: undefined },
+    ]);
+    expect(within(leadRow(41)).queryByRole('button', { name: 'Виконано' })).toBeNull();
+  });
+
   it('hides the current assignee in the picker and labels dismiss as Закрити', async () => {
     fakeBackend({
       leads: [
