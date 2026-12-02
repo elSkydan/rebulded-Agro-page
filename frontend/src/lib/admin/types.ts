@@ -142,10 +142,44 @@ export interface LeadsPage {
   data: Lead[];
 }
 
+/** Query window for nested funnel on GET /api/leads/stats (#61). */
+export type StatsPeriod = 'today' | '7d' | '30d' | 'all';
+
+export interface LeadFunnelByService {
+  service_type: string;
+  total: number;
+  completed: number;
+  revenue: number;
+}
+
+/**
+ * Cohort funnel for leads *created* in `period` (Europe/Kiev).
+ * Status counts = current status of that cohort.
+ * Conversions use `reached_accepted` (= accepted + completed + failed_contact)
+ * so completed/failed leads still count as “once accepted”.
+ * `null` conversion → UI shows «—».
+ */
+export interface LeadFunnelStats {
+  period: StatsPeriod;
+  total: number;
+  accepted: number;
+  completed: number;
+  failed_contact: number;
+  canceled: number;
+  unassigned: number;
+  reached_accepted: number;
+  conversion_accepted: number | null;
+  conversion_completed: number | null;
+  completed_revenue: number;
+  by_service: LeadFunnelByService[];
+}
+
 export interface LeadStats {
   total_leads: number;
   active_workers: number;
   pending_leads: number;
   unassigned_leads: number;
   today_leads: number;
+  /** Present when the client requested `?period=`. */
+  funnel?: LeadFunnelStats;
 }

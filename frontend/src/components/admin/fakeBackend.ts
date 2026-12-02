@@ -3,7 +3,7 @@
  * fetch boundary with vi.stubGlobal. Not a test file itself.
  */
 import { vi } from 'vitest';
-import type { City, Lead, LeadStats, Worker } from '@/lib/admin/types';
+import type { City, Lead, LeadFunnelStats, LeadStats, StatsPeriod, Worker } from '@/lib/admin/types';
 
 export const TOKEN = 'good-token';
 
@@ -59,6 +59,27 @@ export const defaultStats: LeadStats = {
   today_leads: 4,
 };
 
+export function makeFunnel(overrides: Partial<LeadFunnelStats> = {}): LeadFunnelStats {
+  return {
+    period: '7d',
+    total: 20,
+    accepted: 3,
+    completed: 8,
+    failed_contact: 2,
+    canceled: 1,
+    unassigned: 1,
+    reached_accepted: 13,
+    conversion_accepted: 0.65,
+    conversion_completed: 8 / 13,
+    completed_revenue: 14400,
+    by_service: [
+      { service_type: 'ogorod', total: 12, completed: 5, revenue: 9000 },
+      { service_type: 'mowing', total: 8, completed: 3, revenue: 5400 },
+    ],
+    ...overrides,
+  };
+}
+
 export interface Call {
   method: string;
   url: string;
@@ -102,7 +123,18 @@ export function fakeBackend(opts: Options = {}) {
 
     if (pathname === '/api/cities' && method === 'GET') return json(200, cities);
 
-    if (pathname === '/api/leads/stats' || pathname === '/api/leads/debug/stats') return json(200, stats);
+    if (pathname === '/api/leads/stats' || pathname === '/api/leads/debug/stats') {
+      const period = searchParams.get('period') as StatsPeriod | null;
+      if (!period) return json(200, stats);
+      const allowed: StatsPeriod[] = ['today', '7d', '30d', 'all'];
+      if (!allowed.includes(period)) {
+        return json(400, { error: `Invalid period "${period}"`, code: 'INVALID_PERIOD' });
+      }
+      const funnel = stats.funnel
+        ? { ...stats.funnel, period }
+        : makeFunnel({ period });
+      return json(200, { ...stats, funnel });
+    }
     if (pathname === '/api/leads' && method === 'GET') {
       const status = searchParams.get('status');
       const limit = Number(searchParams.get('limit') ?? 50);

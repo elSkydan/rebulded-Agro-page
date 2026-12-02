@@ -24,6 +24,7 @@ const { validateLead, normalizePhone } = require('../middlewares/validateLead');
 const auth                             = require('../middlewares/auth');
 const { SPAM_WINDOW_MINUTES, ADMIN_CHAT_ID } = require('../../config/config');
 const { respondLeadDbError }           = require('../utils/pgLeadError');
+const { buildLeadStats }               = require('../services/leadStatsService');
 
 /** Fire-and-forget Telegram alert — never throws into the request path. */
 function alertAdmin(message) {
@@ -289,42 +290,30 @@ router.get('/', auth, async (req, res) => {
 // GET /api/leads/stats  (admin) — must be before /:id
 // Alias: /debug/stats (older clients)
 //
-// Tile semantics (must match the Заявки UI badges/filters):
+// Tile semantics (must match the Заявки UI badges/filters) — live snapshot,
+// unchanged when ?period= is added (#61):
 //   Сьогодні        — created on the current calendar day in Europe/Kiev
 //   Очікують        — status IN (new, assigned) — waiting to be sent / accepted
 //   Без виконавця   — status = unassigned — same as badge «Без виконавця»
 //   Активні виконавці — workers.is_active
+//
+// Optional ?period=today|7d|30d|all adds nested `funnel` for leads *created*
+// in that Europe/Kiev window (see leadStatsService / docs/API.md).
 // ---------------------------------------------------------------------------
 
 async function sendLeadStats(req, res) {
   try {
-    const { rows } = await pool.query(
-      `SELECT
-         COUNT(*)::int AS total_leads,
-         COUNT(*) FILTER (WHERE status IN ('new', 'assigned'))::int AS pending_leads,
-         COUNT(*) FILTER (WHERE status = 'unassigned')::int AS unassigned_leads,
-         COUNT(*) FILTER (
-           WHERE (created_at AT TIME ZONE 'Europe/Kiev')::date
-               = (NOW() AT TIME ZONE 'Europe/Kiev')::date
-         )::int AS today_leads,
-         (SELECT COUNT(*)::int FROM workers WHERE is_active = TRUE) AS active_workers
-       FROM leads`
-    );
-    const r = rows[0] ?? {};
-    const n = (v) => {
-      const x = typeof v === 'number' ? v : parseInt(v, 10);
-      return Number.isFinite(x) ? x : 0;
-    };
-    res.json({
-      total_leads:      n(r.total_leads),
-      active_workers:   n(r.active_workers),
-      pending_leads:    n(r.pending_leads),
-      unassigned_leads: n(r.unassigned_leads),
-      today_leads:      n(r.today_leads),
-    });
+    const payload = await buildLeadStats(pool, req.query.period);
+    return res.json(payload);
   } catch (err) {
+    if (err && err.statusCode === 400) {
+      return res.status(400).json({
+        error: err.message,
+        code: err.code || 'INVALID_PERIOD',
+      });
+    }
     console.error('[GET /leads/stats]', err);
-    res.status(500).json({ error: 'Database error' });
+    return res.status(500).json({ error: 'Database error' });
   }
 }
 

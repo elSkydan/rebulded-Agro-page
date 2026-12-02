@@ -1,4 +1,14 @@
-import type { City, LeadStats, LeadStatus, LeadsPage, Worker, WorkerInput } from './types';
+import type {
+  City,
+  LeadFunnelByService,
+  LeadFunnelStats,
+  LeadStats,
+  LeadStatus,
+  LeadsPage,
+  StatsPeriod,
+  Worker,
+  WorkerInput,
+} from './types';
 
 /**
  * Typed client for the admin endpoints of the Express API.
@@ -37,7 +47,7 @@ export interface AdminApi {
   cancelLead(id: number): Promise<void>;
   completeLead(id: number): Promise<{ lead_id: number; status: 'completed'; already_resolved?: boolean }>;
   assignLead(id: number, workerId: number): Promise<AssignLeadResult>;
-  getStats(): Promise<LeadStats>;
+  getStats(period?: StatsPeriod): Promise<LeadStats>;
 }
 
 export interface LeadsQuery {
@@ -115,16 +125,17 @@ export function createAdminApi(
       ),
     assignLead: (id, workerId) =>
       request<AssignLeadResult>('POST', `/api/leads/${id}/assign`, { worker_id: workerId }),
-    getStats: async () => {
+    getStats: async (period) => {
+      const qs = period ? `?period=${encodeURIComponent(period)}` : '';
       // Prefer /stats; fall back to legacy /debug/stats if an older API is still up.
-      let raw: Partial<LeadStats>;
+      let raw: Partial<LeadStats> & { funnel?: Partial<LeadFunnelStats> & { by_service?: unknown } };
       try {
-        raw = await request<Partial<LeadStats>>('GET', '/api/leads/stats');
+        raw = await request('GET', `/api/leads/stats${qs}`);
       } catch (err) {
         if (!(err instanceof AdminApiError) || err.status === 401 || err.code === 'NETWORK_ERROR') {
           throw err;
         }
-        raw = await request<Partial<LeadStats>>('GET', '/api/leads/debug/stats');
+        raw = await request('GET', `/api/leads/debug/stats${qs}`);
       }
       const n = (v: unknown) => {
         if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -134,12 +145,56 @@ export function createAdminApi(
         }
         return 0;
       };
-      return {
+      const ratio = (v: unknown): number | null => {
+        if (v == null) return null;
+        if (typeof v === 'number' && Number.isFinite(v)) return v;
+        if (typeof v === 'string' && v.trim() !== '') {
+          const x = Number(v);
+          if (Number.isFinite(x)) return x;
+        }
+        return null;
+      };
+      const base: LeadStats = {
         total_leads: n(raw.total_leads),
         active_workers: n(raw.active_workers),
         pending_leads: n(raw.pending_leads),
         unassigned_leads: n(raw.unassigned_leads),
         today_leads: n(raw.today_leads),
+      };
+      if (!raw.funnel || typeof raw.funnel !== 'object') return base;
+
+      const f = raw.funnel;
+      const byServiceRaw = Array.isArray(f.by_service) ? f.by_service : [];
+      const by_service: LeadFunnelByService[] = byServiceRaw.map((row) => {
+        const r = (row ?? {}) as Record<string, unknown>;
+        return {
+          service_type: typeof r.service_type === 'string' ? r.service_type : String(r.service_type ?? ''),
+          total: n(r.total),
+          completed: n(r.completed),
+          revenue: n(r.revenue),
+        };
+      });
+      const funnelPeriod =
+        f.period === 'today' || f.period === '7d' || f.period === '30d' || f.period === 'all'
+          ? f.period
+          : (period ?? 'all');
+
+      return {
+        ...base,
+        funnel: {
+          period: funnelPeriod,
+          total: n(f.total),
+          accepted: n(f.accepted),
+          completed: n(f.completed),
+          failed_contact: n(f.failed_contact),
+          canceled: n(f.canceled),
+          unassigned: n(f.unassigned),
+          reached_accepted: n(f.reached_accepted),
+          conversion_accepted: ratio(f.conversion_accepted),
+          conversion_completed: ratio(f.conversion_completed),
+          completed_revenue: n(f.completed_revenue),
+          by_service,
+        },
       };
     },
   };

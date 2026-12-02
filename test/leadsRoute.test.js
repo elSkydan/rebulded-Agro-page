@@ -140,6 +140,71 @@ describe('GET /api/leads/stats', () => {
       today_leads: 3,
     });
   });
+
+  test('?period=7d adds nested funnel without changing tile fields', async () => {
+    results = [
+      { rows: [{ total_leads: 37, active_workers: 3, pending_leads: 2, unassigned_leads: 1, today_leads: 4 }] },
+      {
+        rows: [{
+          total: 12,
+          accepted: 2,
+          completed: 5,
+          failed_contact: 1,
+          canceled: 1,
+          unassigned: 0,
+          reached_accepted: 8,
+          completed_revenue: 9000,
+        }],
+      },
+      { rows: [{ service_type: 'ogorod', total: 12, completed: 5, revenue: 9000 }] },
+    ];
+    const res = await fetch(`${base}/stats?period=7d`, { headers: auth });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.total_leads, 37);
+    assert.equal(body.unassigned_leads, 1);
+    assert.equal(body.funnel.period, '7d');
+    assert.equal(body.funnel.total, 12);
+    assert.equal(body.funnel.completed, 5);
+    assert.equal(body.funnel.conversion_accepted, 0.6667);
+    assert.equal(body.funnel.conversion_completed, 0.625);
+    assert.equal(body.funnel.completed_revenue, 9000);
+    assert.equal(body.funnel.by_service[0].service_type, 'ogorod');
+    assert.match(queries[1].sql, /- 6\)/);
+    assert.match(queries[1].sql, /Europe\/Kiev/);
+  });
+
+  test('invalid period → 400 INVALID_PERIOD', async () => {
+    const res = await fetch(`${base}/stats?period=week`, { headers: auth });
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.code, 'INVALID_PERIOD');
+    assert.equal(queries.length, 0);
+  });
+
+  test('zero funnel denominators yield null conversions', async () => {
+    results = [
+      { rows: [{ total_leads: 0, active_workers: 0, pending_leads: 0, unassigned_leads: 0, today_leads: 0 }] },
+      {
+        rows: [{
+          total: 0,
+          accepted: 0,
+          completed: 0,
+          failed_contact: 0,
+          canceled: 0,
+          unassigned: 0,
+          reached_accepted: 0,
+          completed_revenue: 0,
+        }],
+      },
+      { rows: [] },
+    ];
+    const res = await fetch(`${base}/stats?period=today`, { headers: auth });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.funnel.conversion_accepted, null);
+    assert.equal(body.funnel.conversion_completed, null);
+  });
 });
 
 describe('PATCH /api/leads/:id/cancel', () => {

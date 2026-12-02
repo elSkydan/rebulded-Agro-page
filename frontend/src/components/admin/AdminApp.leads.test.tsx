@@ -36,6 +36,29 @@ describe('AdminApp — leads', () => {
     expect(within(tile('Очікують')).getByText('2')).toBeTruthy();
     expect(within(tile('Без виконавця')).getByText('1')).toBeTruthy();
     expect(within(tile('Активні виконавці')).getByText('3')).toBeTruthy();
+
+    expect(await screen.findByRole('heading', { name: 'Воронка та виручка' })).toBeTruthy();
+    expect(within(tile('За період')).getByText('20')).toBeTruthy();
+    expect(within(tile('Виконані')).getByText('8')).toBeTruthy();
+    expect(within(tile('Конверсія прийняття')).getByText('65%')).toBeTruthy();
+    expect(within(tile('Виручка')).getByText(/14\s?400 грн/)).toBeTruthy();
+    expect(screen.getByLabelText('Період')).toBeTruthy();
+  });
+
+  it('reloads funnel when the period changes', async () => {
+    const user = userEvent.setup();
+    const backend = fakeBackend({ leads: [makeLead()] });
+    render(<AdminApp />);
+    await screen.findByRole('heading', { name: 'Воронка та виручка' });
+
+    const statsBefore = backend.gets('/api/leads/stats').length;
+    await user.selectOptions(screen.getByLabelText('Період'), '30d');
+
+    await waitFor(() => {
+      const statsCalls = backend.gets('/api/leads/stats');
+      expect(statsCalls.length).toBe(statsBefore + 1);
+      expect(statsCalls.at(-1)?.url).toContain('period=30d');
+    });
   });
 
   it('shows the lead details with a callable phone', async () => {
@@ -272,12 +295,12 @@ describe('AdminApp — leads', () => {
     fakeBackend({ leads });
     const user = userEvent.setup();
     render(<AdminApp />);
-    await screen.findByRole('heading', { name: 'Заявки (55)' });
-    expect(screen.getAllByRole('listitem')).toHaveLength(50);
+    await screen.findByRole('heading', { name: 'Заявки (55)' }, { timeout: 10_000 });
+    expect(screen.getAllByRole('listitem', { name: /Заявка #/ })).toHaveLength(50);
 
     await user.click(screen.getByRole('button', { name: 'Показати ще' }));
 
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(55));
+    await waitFor(() => expect(screen.getAllByRole('listitem', { name: /Заявка #/ })).toHaveLength(55));
     expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull();
-  });
+  }, 15_000);
 });

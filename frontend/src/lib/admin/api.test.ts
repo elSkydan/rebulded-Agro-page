@@ -97,6 +97,37 @@ describe('createAdminApi', () => {
     });
   });
 
+  it('requests funnel stats with ?period= and parses null conversions', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(200, {
+        total_leads: 10,
+        active_workers: 1,
+        pending_leads: 0,
+        unassigned_leads: 0,
+        today_leads: 0,
+        funnel: {
+          period: '30d',
+          total: 0,
+          accepted: 0,
+          completed: 0,
+          failed_contact: 0,
+          canceled: 0,
+          unassigned: 0,
+          reached_accepted: 0,
+          conversion_accepted: null,
+          conversion_completed: null,
+          completed_revenue: 0,
+          by_service: [],
+        },
+      }),
+    );
+    const stats = await createAdminApi('t', fetchMock).getStats('30d');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/leads/stats?period=30d');
+    expect(stats.funnel?.conversion_accepted).toBeNull();
+    expect(stats.funnel?.conversion_completed).toBeNull();
+    expect(stats.funnel?.period).toBe('30d');
+  });
+
   it('parses string counts from stats and falls back to /debug/stats', async () => {
     const fetchMock = vi
       .fn()
