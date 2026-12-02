@@ -128,14 +128,20 @@ export function createAdminApi(
     getStats: async (period) => {
       const qs = period ? `?period=${encodeURIComponent(period)}` : '';
       // Prefer /stats; fall back to legacy /debug/stats if an older API is still up.
-      let raw: Partial<LeadStats> & { funnel?: Partial<LeadFunnelStats> & { by_service?: unknown } };
+      // Wire type keeps funnel.by_service as unknown[] so we can coerce wire values safely.
+      type StatsWire = Partial<Omit<LeadStats, 'funnel'>> & {
+        funnel?: Partial<Omit<LeadFunnelStats, 'by_service'>> & {
+          by_service?: unknown;
+        };
+      };
+      let raw: StatsWire;
       try {
-        raw = await request('GET', `/api/leads/stats${qs}`);
+        raw = await request<StatsWire>('GET', `/api/leads/stats${qs}`);
       } catch (err) {
         if (!(err instanceof AdminApiError) || err.status === 401 || err.code === 'NETWORK_ERROR') {
           throw err;
         }
-        raw = await request('GET', `/api/leads/debug/stats${qs}`);
+        raw = await request<StatsWire>('GET', `/api/leads/debug/stats${qs}`);
       }
       const n = (v: unknown) => {
         if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -154,6 +160,10 @@ export function createAdminApi(
         }
         return null;
       };
+      const asRecord = (v: unknown): Record<string, unknown> =>
+        v !== null && typeof v === 'object' && !Array.isArray(v)
+          ? (v as Record<string, unknown>)
+          : {};
       const base: LeadStats = {
         total_leads: n(raw.total_leads),
         active_workers: n(raw.active_workers),
@@ -166,7 +176,7 @@ export function createAdminApi(
       const f = raw.funnel;
       const byServiceRaw = Array.isArray(f.by_service) ? f.by_service : [];
       const by_service: LeadFunnelByService[] = byServiceRaw.map((row) => {
-        const r = (row ?? {}) as Record<string, unknown>;
+        const r = asRecord(row);
         return {
           service_type: typeof r.service_type === 'string' ? r.service_type : String(r.service_type ?? ''),
           total: n(r.total),
