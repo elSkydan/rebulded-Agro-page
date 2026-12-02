@@ -35,6 +35,7 @@ export interface AdminApi {
   listCities(): Promise<City[]>;
   listLeads(query: LeadsQuery): Promise<LeadsPage>;
   cancelLead(id: number): Promise<void>;
+  completeLead(id: number): Promise<{ lead_id: number; status: 'completed'; already_resolved?: boolean }>;
   assignLead(id: number, workerId: number): Promise<AssignLeadResult>;
   getStats(): Promise<LeadStats>;
 }
@@ -107,6 +108,11 @@ export function createAdminApi(
     cancelLead: async (id) => {
       await request<unknown>('PATCH', `/api/leads/${id}/cancel`);
     },
+    completeLead: (id) =>
+      request<{ lead_id: number; status: 'completed'; already_resolved?: boolean }>(
+        'PATCH',
+        `/api/leads/${id}/complete`,
+      ),
     assignLead: (id, workerId) =>
       request<AssignLeadResult>('POST', `/api/leads/${id}/assign`, { worker_id: workerId }),
     getStats: async () => {

@@ -125,8 +125,8 @@ Every 60 seconds (node-cron):
             └─► For each: assignmentService.reassignLead(lead_id)
                     └─► If next worker exists: notify via Telegram
                     └─► Else: UPDATE lead status='unassigned'
-            └─► [DB] SELECT accepted leads > 30 min old
-            └─► UPDATE status='failed_contact'
+            └─► [DB] accepted > 30 min, no reminder yet → remind worker (buttons)
+            └─► [DB] accepted > 24 h → resolveAcceptedLead(failed_contact) + admin alert
 ```
 
 ---
@@ -154,7 +154,8 @@ All config via `.env`:
 | `ADMIN_TOKEN` | Bearer auth for admin API | Placeholder |
 | `PORT` | HTTP port | 3000 |
 | `TIMEOUT_MINUTES` | Lead assignment timeout | 3 |
-| `ACCEPTED_TTL_MINUTES` | Accepted lead expiry | 30 |
+| `ACCEPTED_TTL_MINUTES` | Reminder after Accept | 30 |
+| `FAILED_CONTACT_TTL_MINUTES` | Auto failed_contact after Accept | 1440 |
 | `SPAM_WINDOW_MINUTES` | Duplicate phone window | 10 |
 | `ACTIVE_LEAD_LIMIT` | Max leads per worker | 3 |
 | `RATE_LIMIT_MAX` | Max requests per window | 5 |

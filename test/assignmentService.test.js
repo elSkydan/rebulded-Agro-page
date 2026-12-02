@@ -489,3 +489,78 @@ describe('F. assignLeadToWorker', () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// G. resolveAcceptedLead — accepted → completed | failed_contact (#58)
+// ---------------------------------------------------------------------------
+
+describe('G. resolveAcceptedLead', () => {
+
+  test('worker completes an accepted lead', async () => {
+    const client = fakeClient([
+      { rows: [] }, // BEGIN
+      { rows: [{ id: 41, status: 'accepted', worker_id: 2 }] },
+      { rows: [{ id: 41, status: 'completed', worker_id: 2 }] }, // UPDATE
+      { rows: [] }, // COMMIT
+    ]);
+    const svc = loadServiceWithPool(fakePool(client));
+    const result = await svc.resolveAcceptedLead(41, 'completed', {
+      workerId: 2,
+      source: 'worker',
+    });
+    assert.deepEqual(result, { lead_id: 41, status: 'completed', worker_id: 2 });
+  });
+
+  test('idempotent when already completed', async () => {
+    const client = fakeClient([
+      { rows: [] },
+      { rows: [{ id: 41, status: 'completed', worker_id: 2 }] },
+      { rows: [] }, // ROLLBACK
+    ]);
+    const svc = loadServiceWithPool(fakePool(client));
+    const result = await svc.resolveAcceptedLead(41, 'completed', {
+      workerId: 2,
+      source: 'worker',
+    });
+    assert.equal(result.alreadyResolved, true);
+    assert.equal(result.status, 'completed');
+  });
+
+  test('403 when another worker tries to resolve', async () => {
+    const client = fakeClient([
+      { rows: [] },
+      { rows: [{ id: 41, status: 'accepted', worker_id: 2 }] },
+      { rows: [] }, // ROLLBACK
+    ]);
+    const svc = loadServiceWithPool(fakePool(client));
+    await assert.rejects(
+      () => svc.resolveAcceptedLead(41, 'completed', { workerId: 9, source: 'worker' }),
+      (err) => err.statusCode === 403 && err.code === 'LEAD_NOT_YOURS'
+    );
+  });
+
+  test('400 when lead is not accepted', async () => {
+    const client = fakeClient([
+      { rows: [] },
+      { rows: [{ id: 41, status: 'assigned', worker_id: 2 }] },
+      { rows: [] },
+    ]);
+    const svc = loadServiceWithPool(fakePool(client));
+    await assert.rejects(
+      () => svc.resolveAcceptedLead(41, 'completed', { source: 'admin' }),
+      (err) => err.statusCode === 400 && err.code === 'INVALID_TRANSITION'
+    );
+  });
+
+  test('cron can mark failed_contact without workerId', async () => {
+    const client = fakeClient([
+      { rows: [] },
+      { rows: [{ id: 41, status: 'accepted', worker_id: 2 }] },
+      { rows: [{ id: 41, status: 'failed_contact', worker_id: 2 }] },
+      { rows: [] },
+    ]);
+    const svc = loadServiceWithPool(fakePool(client));
+    const result = await svc.resolveAcceptedLead(41, 'failed_contact', { source: 'cron' });
+    assert.equal(result.status, 'failed_contact');
+  });
+});

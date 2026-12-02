@@ -39,9 +39,13 @@
     │    ▼                                                                │
     │ 'accepted'                                                          │
     │    │                                                                │
-    │    ├──── [Work completed] ──────────────────────────► 'completed'  │
+    │    ├──── [Worker/admin: Виконано] ──────────────────► 'completed'  │
     │    │                                                                │
-    │    └──── [No contact in 30 min] ──────────────────► 'failed_contact'│
+    │    ├──── [Worker: Не вдалося звʼязатись] ─────────► 'failed_contact'│
+    │    │                                                                │
+    │    ├──── [30 min] reminder to worker (status unchanged)             │
+    │    │                                                                │
+    │    └──── [24h no outcome] ─────────────────────────► 'failed_contact'│
     │                                                                     │
     ├── [Worker rejects] → reassign loop (same as timeout)               │
     │                                                                     │
@@ -59,7 +63,7 @@
 | `rejected` | Worker declined | → reassignment → `assigned` or `unassigned` |
 | `unassigned` | No workers available | `assigned` (manual), Terminal |
 | `timeout` | Worker didn't respond in time | → reassignment |
-| `failed_contact` | Accepted but no contact in 30 min | Terminal |
+| `failed_contact` | Worker marked no-contact, or 24h after Accept with no outcome | Terminal |
 | `canceled` | Admin cancelled | Terminal |
 
 ---
@@ -140,10 +144,19 @@ If they diverge, user sees one price but DB stores another. **Both must be updat
 - **Cron frequency:** Every 60 seconds (may be up to 60s late)
 - **Effective timeout:** 3–4 minutes (3 min config + up to 60s cron delay)
 
-### Timeout 2: Accepted Lead Expiry (ACCEPTED_TTL_MINUTES = 30)
-- **Trigger:** Lead is `accepted` AND `updated_at < NOW() - 30 minutes`
-- **Action:** Mark as `failed_contact`
-- **Meaning:** Worker accepted but never actually contacted or completed
+### Accepted-lead outcomes (#58)
+- After Accept the Telegram message keeps buttons **«Виконано»** / **«Не вдалося звʼязатись»** (`accepted → completed | failed_contact`).
+- Admin can mark `accepted → completed` via `PATCH /api/leads/:id/complete`.
+- Transitions go through `resolveAcceptedLead` (conditional UPDATE + identity checks for workers).
+
+### Reminder: Accepted contact check (ACCEPTED_TTL_MINUTES = 30)
+- **Trigger:** `accepted`, `contact_reminder_sent_at IS NULL`, older than 30 min, still inside the 24h window
+- **Action:** Send reminder with the same outcome buttons; set `contact_reminder_sent_at` (does **not** bump `updated_at`)
+
+### Timeout 2: Accepted Lead Expiry (FAILED_CONTACT_TTL_MINUTES = 1440)
+- **Trigger:** Lead is `accepted` AND `updated_at < NOW() - 24 hours`
+- **Action:** Mark as `failed_contact` and notify admin
+- **Meaning:** Worker accepted but never reported an outcome
 
 ### Cron Schedule
 ```javascript

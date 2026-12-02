@@ -1057,6 +1057,130 @@ async function assignLeadToWorker(leadId, workerId) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// resolveAcceptedLead — accepted → completed | failed_contact
+//
+// Used by Telegram outcome buttons, admin «Виконано», and the long TTL cron.
+// Conditional UPDATE prevents races with cancel / parallel callbacks.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {number} leadId
+ * @param {'completed'|'failed_contact'} outcome
+ * @param {{ workerId?: number|null, source?: 'worker'|'admin'|'cron' }} [opts]
+ * @returns {Promise<{ lead_id: number, status: string, alreadyResolved?: boolean, previous_status?: string }>}
+ */
+async function resolveAcceptedLead(leadId, outcome, opts = {}) {
+  if (outcome !== 'completed' && outcome !== 'failed_contact') {
+    const err = new Error(`Invalid outcome: "${outcome}"`);
+    err.statusCode = 400;
+    err.code = 'INVALID_INPUT';
+    throw err;
+  }
+
+  const source = opts.source ?? 'admin';
+  const workerId = opts.workerId != null ? Number(opts.workerId) : null;
+
+  if (source === 'worker' && (!Number.isFinite(workerId) || workerId < 1)) {
+    const err = new Error('workerId is required for worker-sourced resolution');
+    err.statusCode = 400;
+    err.code = 'INVALID_INPUT';
+    throw err;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const { rows: leadRows } = await client.query(
+      `SELECT id, status, worker_id
+       FROM   leads
+       WHERE  id = $1
+       FOR UPDATE`,
+      [leadId]
+    );
+
+    if (!leadRows.length) {
+      await client.query('ROLLBACK');
+      const err = new Error(`Lead ${leadId} not found`);
+      err.statusCode = 404;
+      err.code = 'NOT_FOUND';
+      throw err;
+    }
+
+    const lead = leadRows[0];
+
+    // Idempotent: already in the requested terminal state.
+    if (lead.status === outcome) {
+      if (source === 'worker' && lead.worker_id !== workerId) {
+        await client.query('ROLLBACK');
+        const err = new Error('Lead belongs to another worker');
+        err.statusCode = 403;
+        err.code = 'LEAD_NOT_YOURS';
+        throw err;
+      }
+      await client.query('ROLLBACK');
+      return { lead_id: leadId, status: outcome, alreadyResolved: true };
+    }
+
+    if (lead.status !== 'accepted') {
+      await client.query('ROLLBACK');
+      const err = new Error(
+        `Lead ${leadId} cannot be resolved from status "${lead.status}"`
+      );
+      err.statusCode = 400;
+      err.code = 'INVALID_TRANSITION';
+      err.leadStatus = lead.status;
+      throw err;
+    }
+
+    if (source === 'worker' && lead.worker_id !== workerId) {
+      await client.query('ROLLBACK');
+      const err = new Error('Lead belongs to another worker');
+      err.statusCode = 403;
+      err.code = 'LEAD_NOT_YOURS';
+      throw err;
+    }
+
+    assertTransition('accepted', outcome);
+
+    const { rows: updated } = await client.query(
+      `UPDATE leads
+       SET    status     = $2::lead_status_enum,
+              updated_at = NOW()
+       WHERE  id = $1
+         AND  status = 'accepted'
+       RETURNING id, status, worker_id`,
+      [leadId, outcome]
+    );
+
+    if (!updated.length) {
+      await client.query('ROLLBACK');
+      const err = new Error(`Lead ${leadId} status changed concurrently`);
+      err.statusCode = 409;
+      err.code = 'CONFLICT';
+      throw err;
+    }
+
+    await client.query('COMMIT');
+
+    log(outcome === 'completed' ? 'lead_completed' : 'lead_failed_contact', leadId, updated[0].worker_id);
+
+    return {
+      lead_id: leadId,
+      status:  outcome,
+      worker_id: updated[0].worker_id,
+    };
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    if (err.statusCode) throw err;
+    console.error(`[resolveAcceptedLead] lead ${leadId}:`, err.message);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   assignLead,
   reassignLead,
@@ -1064,6 +1188,8 @@ module.exports = {
   applyWorkerResponse,
   acceptLead,
   rejectLead,
+  resolveAcceptedLead,
   verifyWorkerTelegramIdentity,
   MANUALLY_ASSIGNABLE_STATUSES,
+  ALLOWED_TRANSITIONS,
 };

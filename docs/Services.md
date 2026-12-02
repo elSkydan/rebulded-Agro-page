@@ -212,17 +212,26 @@ FOR UPDATE SKIP LOCKED
 ```
 For each: call `assignmentService.reassignLead(lead_id)`
 
-**Check 2: Accepted lead expiry**
+**Check 2: Accepted contact reminder** (`ACCEPTED_TTL_MINUTES`, default 30)
 ```sql
-SELECT * FROM leads
+SELECT … FROM leads
 WHERE status = 'accepted'
+  AND contact_reminder_sent_at IS NULL
   AND updated_at < NOW() - INTERVAL '{ACCEPTED_TTL_MINUTES} minutes'
-FOR UPDATE SKIP LOCKED
+  AND updated_at >= NOW() - INTERVAL '{FAILED_CONTACT_TTL_MINUTES} minutes'
 ```
-For each: UPDATE status = 'failed_contact'
+For each: set `contact_reminder_sent_at`, send reminder with outcome buttons (status unchanged).
+
+**Check 3: Accepted → failed_contact** (`FAILED_CONTACT_TTL_MINUTES`, default 1440)
+```sql
+SELECT … FROM leads
+WHERE status = 'accepted'
+  AND updated_at < NOW() - INTERVAL '{FAILED_CONTACT_TTL_MINUTES} minutes'
+```
+For each: `resolveAcceptedLead(…, 'failed_contact')` + admin notify.
 
 ### Input
-- None (reads from env: TIMEOUT_MINUTES, ACCEPTED_TTL_MINUTES)
+- None (reads from env: TIMEOUT_MINUTES, ACCEPTED_TTL_MINUTES, FAILED_CONTACT_TTL_MINUTES)
 
 ### Output
 - DB updates (side effects)

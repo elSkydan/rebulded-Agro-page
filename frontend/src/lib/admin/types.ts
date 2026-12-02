@@ -100,6 +100,9 @@ export const ASSIGNABLE_LEAD_STATUSES: ReadonlySet<LeadStatus> = new Set([
   'rejected',
 ]);
 
+/** Admin can mark these as completed (#58). */
+export const COMPLETABLE_LEAD_STATUSES: ReadonlySet<LeadStatus> = new Set(['accepted']);
+
 export type LeadServiceType = 'ogorod' | 'celina' | 'mowing' | 'tree' | 'washing' | 'drilling';
 
 export const SERVICE_TYPE_LABELS: Record<LeadServiceType, string> = {

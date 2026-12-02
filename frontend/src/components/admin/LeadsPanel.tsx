@@ -7,6 +7,7 @@ import { formatArea, formatKyivDateTime, formatMoney } from '@/lib/admin/format'
 import {
   ASSIGNABLE_LEAD_STATUSES,
   CANCELABLE_LEAD_STATUSES,
+  COMPLETABLE_LEAD_STATUSES,
   EQUIPMENT_LABELS,
   LEAD_STATUS_LABELS,
   SERVICE_TYPE_LABELS,
@@ -79,6 +80,7 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
   const [stats, setStats] = useState<LeadStats | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
   const [cancelingId, setCancelingId] = useState<number | null>(null);
+  const [completingId, setCompletingId] = useState<number | null>(null);
   const [assignId, setAssignId] = useState<number | null>(null);
   const [assigningId, setAssigningId] = useState<number | null>(null);
   const [workers, setWorkers] = useState<Worker[] | null>(null);
@@ -214,6 +216,21 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
     }
   }
 
+  async function completeLead(id: number) {
+    setBanner(null);
+    setCompletingId(id);
+    try {
+      await api.completeLead(id);
+      setLeads((list) => list.map((l) => (l.id === id ? { ...l, status: 'completed' } : l)));
+      void fetchStats();
+    } catch (err) {
+      const message = handleError(err, 'Не вдалося позначити заявку виконаною');
+      if (message) setBanner(message);
+    } finally {
+      setCompletingId(null);
+    }
+  }
+
   async function assignLead(id: number, workerId: number) {
     setBanner(null);
     setAssignError(null);
@@ -309,6 +326,7 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
                   lead={lead}
                   confirming={confirmId === lead.id}
                   canceling={cancelingId === lead.id}
+                  completing={completingId === lead.id}
                   assigning={assigningId === lead.id}
                   assignOpen={assignId === lead.id}
                   workers={workers}
@@ -321,6 +339,7 @@ export function LeadsPanel({ token, onUnauthorized }: Props) {
                   }}
                   onConfirmCancel={() => cancelLead(lead.id)}
                   onDeclineCancel={() => setConfirmId(null)}
+                  onComplete={() => void completeLead(lead.id)}
                   onAskAssign={() => void openAssign(lead.id)}
                   onConfirmAssign={(workerId) => void assignLead(lead.id, workerId)}
                   onDeclineAssign={() => {
@@ -380,6 +399,7 @@ interface LeadRowProps {
   lead: Lead;
   confirming: boolean;
   canceling: boolean;
+  completing: boolean;
   assigning: boolean;
   assignOpen: boolean;
   workers: Worker[] | null;
@@ -388,6 +408,7 @@ interface LeadRowProps {
   onAskCancel: () => void;
   onConfirmCancel: () => void;
   onDeclineCancel: () => void;
+  onComplete: () => void;
   onAskAssign: () => void;
   onConfirmAssign: (workerId: number) => void;
   onDeclineAssign: () => void;
@@ -404,6 +425,7 @@ function LeadRow({
   lead,
   confirming,
   canceling,
+  completing,
   assigning,
   assignOpen,
   workers,
@@ -412,12 +434,14 @@ function LeadRow({
   onAskCancel,
   onConfirmCancel,
   onDeclineCancel,
+  onComplete,
   onAskAssign,
   onConfirmAssign,
   onDeclineAssign,
 }: LeadRowProps) {
   const cancelable = CANCELABLE_LEAD_STATUSES.has(lead.status);
   const assignable = ASSIGNABLE_LEAD_STATUSES.has(lead.status);
+  const completable = COMPLETABLE_LEAD_STATUSES.has(lead.status);
   const sorted = useMemo(
     () => (workers ? workersForAssignPicker(workers, lead) : []),
     [workers, lead.city_id, lead.status, lead.worker_id],
@@ -468,7 +492,7 @@ function LeadRow({
         </p>
       )}
 
-      {(assignable || cancelable) && (
+      {(assignable || cancelable || completable) && (
         <div className="mt-3 flex flex-col gap-2">
           {assignOpen ? (
             <div className="bg-primary/5 border border-primary/20 rounded-xl px-3 py-3 text-gray-800">
@@ -545,6 +569,16 @@ function LeadRow({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {completable && (
+                <button
+                  type="button"
+                  onClick={onComplete}
+                  disabled={completing}
+                  className="min-h-11 text-sm font-medium text-primary hover:underline disabled:opacity-60"
+                >
+                  {completing ? 'Зберігаємо…' : 'Виконано'}
+                </button>
+              )}
               {assignable && (
                 <button
                   type="button"
