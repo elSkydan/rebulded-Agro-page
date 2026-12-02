@@ -18,6 +18,9 @@ module.exports = {
   FAILED_CONTACT_TTL_MINUTES:
     Number(process.env.FAILED_CONTACT_TTL_MINUTES) || 1440,
   SPAM_WINDOW_MINUTES:   Number(process.env.SPAM_WINDOW_MINUTES)    || 10,
+  /** Minutes between admin alerts for repeated /start from the same candidate (#62). */
+  CONTRACTOR_START_COOLDOWN_MINUTES:
+    Number(process.env.CONTRACTOR_START_COOLDOWN_MINUTES) || 30,
   RATE_LIMIT_MAX:        Number(process.env.RATE_LIMIT_MAX)         || 5,
   RATE_LIMIT_WINDOW_MS:  Number(process.env.RATE_LIMIT_WINDOW_MS)   || 60000,
   PORT:                  Number(process.env.PORT)                   || 3000,

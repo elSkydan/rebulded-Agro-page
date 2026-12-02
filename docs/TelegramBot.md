@@ -1,7 +1,9 @@
 # TelegramBot.md — Telegram Bot Deep Analysis
 
-> **Basis:** BUSINESS_LOGIC.md specification + .env config  
-> **Status:** Bot integration is SPECIFIED but NOT YET IMPLEMENTED. TELEGRAM_BOT_TOKEN is placeholder.
+> **Basis:** BUSINESS_LOGIC.md + live `server/routes/telegram.js` / services  
+> **Status:** Lead Accept/Reject/outcomes + contractor `/start` onboarding (#62) are implemented.  
+> Set a real `TELEGRAM_BOT_TOKEN`, register the webhook (`npm run telegram:setup`), and point  
+> `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` / `NEXT_PUBLIC_CONTRACTOR_BOT_URL` at the same bot.
 
 ---
 
@@ -92,25 +94,38 @@
 5. Previous worker's message becomes stale (buttons still visible — risk!)
 ```
 
+### Flow 5: Contractor onboarding (#62)
+```
+1. Candidate opens https://t.me/<bot>?start=contractor (from /contractors)
+2. Telegram delivers message update: text="/start contractor"
+3. Webhook ACKs 200, then contractorOnboardingService runs
+4. If chat_id matches workers.telegram_chat_id → worker welcome (no admin candidate alert)
+5. Else → Ukrainian welcome asking for equipment / area / experience
+6. Admin gets HTML alert: name, @username, chat_id, start payload
+   (at most once per CONTRACTOR_START_COOLDOWN_MINUTES via telegram_inbound_cooldowns)
+7. Further free-text from unknown chat → forwarded to admin + ack to candidate
+8. callback_query Accept/Reject path unchanged
+```
+
+**Ops:** `npm run telegram:setup` registers `allowed_updates: ["message","callback_query"]`.  
+Frontend CTA: `NEXT_PUBLIC_CONTRACTOR_BOT_URL` or `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`.
+
 ---
 
 ## 3. Commands / Handlers
 
-**Planned commands** (inferred from business logic — not explicitly listed):
-
-| Command | Expected Behavior |
-|---------|------------------|
-| `/start` | Welcome message, register worker or show status |
-| `/status` | Show worker's current active leads |
-| `/help` | Show available commands |
+| Command | Behavior |
+|---------|----------|
+| `/start` / `/start contractor` | Candidate welcome + (rate-limited) admin notify; known worker → status hint |
+| `/help` | Short hint (candidate or worker) |
+| other private text | Unknown → forward to admin; known worker → «use lead buttons» |
 
 **Callback handlers:**
 | Action | Trigger | Logic |
 |--------|---------|-------|
 | `accept` | Button tap | Status → accepted |
 | `reject` | Button tap | Status → rejected, reassign |
-
-**⚠️ Missing:** No command list exists in any file. Commands must be inferred or defined during implementation.
+| `complete` / `fail_contact` | Outcome buttons | Terminal statuses (#58) |
 
 ---
 
@@ -182,7 +197,7 @@ Prevents: replay attacks, forged callbacks, worker impersonation.
 
 6. **No signature verification:** Telegram sends an optional `X-Telegram-Bot-Api-Secret-Token` header. Not mentioned in the design. Risk: Anyone who discovers the webhook URL can send fake updates.
 
-7. **Worker registration flow missing:** How does a worker get their `telegram_chat_id` registered in the DB? No `/start` command handler or onboarding flow is specified.
+7. **Worker chat_id still admin-provisioned:** `/start` does **not** auto-insert into `workers`. It delivers `chat_id` to the admin so the row can be created/activated in the admin panel after vetting (#62).
 
 ---
 
@@ -190,7 +205,7 @@ Prevents: replay attacks, forged callbacks, worker impersonation.
 
 | Feature | Priority |
 |---------|----------|
-| Worker `/start` onboarding (register chat_id) | CRITICAL |
+| Auto-create worker row from `/start` (without admin vetting) | LOW (intentionally manual) |
 | Webhook signature verification | HIGH |
 | Edit message after action (remove stale buttons) | MEDIUM |
 | Admin Telegram alerts (unassigned leads, errors) | MEDIUM |

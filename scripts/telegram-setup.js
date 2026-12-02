@@ -75,10 +75,15 @@ async function setup() {
 
   let resp;
   try {
+    // message = /start + candidate text (#62); callback_query = Accept/Reject/outcomes.
     resp = await fetch(apiUrl, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ url: webhookUrl }),
+      body:    JSON.stringify({
+        url: webhookUrl,
+        allowed_updates: ['message', 'callback_query'],
+        drop_pending_updates: false,
+      }),
     });
   } catch (err) {
     die(`Network error calling Telegram API: ${err.message}`);
