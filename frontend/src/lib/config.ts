@@ -13,7 +13,7 @@ export const siteConfig = {
   /** Displayed phone (footer / navbar / tel: links) */
   phone: process.env.NEXT_PUBLIC_PHONE ?? '+380679020326',
   phoneDisplay: process.env.NEXT_PUBLIC_PHONE_DISPLAY ?? '+38 (067) 902-03-26',
-  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'info@agro-aggregator.com.ua',
+  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'agro.aggregator@gmail.com',
   workingHours: 'Пн–Нд: 7:00 – 20:00',
   /** Single response-time promise used across the site. */
   callbackPromise: 'Передзвонимо протягом 15 хвилин у робочий час (7:00–20:00)',
@@ -45,11 +45,11 @@ export const siteConfig = {
     if (user) return `https://t.me/${user}?start=contractor`;
     return '';
   })(),
-  /** Legal entity stubs — replace with real FOP details before production legal use. */
+  /** FOP operator details (footer, /privacy), confirmed by the owner. `edrpou` holds the FOP's РНОКПП. */
   legal: {
-    entityName: process.env.NEXT_PUBLIC_LEGAL_ENTITY_NAME ?? 'ФОП «Agro Aggregator» (чернетка)',
-    edrpou: process.env.NEXT_PUBLIC_LEGAL_EDRPOU ?? '0000000000',
-    address:
-      process.env.NEXT_PUBLIC_LEGAL_ADDRESS ?? 'м. Харків, Україна (юридична адреса — уточнюється)',
+    entityName:
+      process.env.NEXT_PUBLIC_LEGAL_ENTITY_NAME || 'ФОП Скидан Владислав Костянтинович',
+    edrpou: process.env.NEXT_PUBLIC_LEGAL_EDRPOU || '3512711979',
+    address: process.env.NEXT_PUBLIC_LEGAL_ADDRESS || 'м. Харків',
   },
 } as const;

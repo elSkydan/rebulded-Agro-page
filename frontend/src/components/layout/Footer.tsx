@@ -68,7 +68,7 @@ export function Footer() {
           <p>
             {siteConfig.legal.entityName}
             {' · '}
-            ЄДРПОУ/РНОКПП: {siteConfig.legal.edrpou}
+            РНОКПП: {siteConfig.legal.edrpou}
           </p>
           <p>{siteConfig.legal.address}</p>
           <p>

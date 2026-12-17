@@ -24,7 +24,7 @@ export function PrivacyPolicy() {
             <p>
               Сайт {siteConfig.name} ({siteConfig.url}) допомагає замовити сільськогосподарські
               послуги в регіоні {siteConfig.region}. Оператором персональних даних виступає{' '}
-              {siteConfig.legal.entityName}, код ЄДРПОУ/РНОКПП: {siteConfig.legal.edrpou}, адреса:{' '}
+              {siteConfig.legal.entityName}, РНОКПП: {siteConfig.legal.edrpou}, адреса:{' '}
               {siteConfig.legal.address}.
             </p>
             <p className="mt-3">
