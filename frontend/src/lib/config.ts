@@ -45,11 +45,11 @@ export const siteConfig = {
     if (user) return `https://t.me/${user}?start=contractor`;
     return '';
   })(),
-  /** Legal entity stubs — replace with real FOP details before production legal use. */
+  /** FOP operator details (footer, /privacy), confirmed by the owner. `edrpou` holds the FOP's РНОКПП. */
   legal: {
-    entityName: process.env.NEXT_PUBLIC_LEGAL_ENTITY_NAME ?? 'ФОП «Agro Aggregator» (чернетка)',
-    edrpou: process.env.NEXT_PUBLIC_LEGAL_EDRPOU ?? '0000000000',
-    address:
-      process.env.NEXT_PUBLIC_LEGAL_ADDRESS ?? 'м. Харків, Україна (юридична адреса — уточнюється)',
+    entityName:
+      process.env.NEXT_PUBLIC_LEGAL_ENTITY_NAME || 'ФОП Скидан Владислав Костянтинович',
+    edrpou: process.env.NEXT_PUBLIC_LEGAL_EDRPOU || '3512711979',
+    address: process.env.NEXT_PUBLIC_LEGAL_ADDRESS || 'м. Харків',
   },
 } as const;
