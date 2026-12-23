@@ -66,4 +66,4 @@ function validateLead(req, res, next) {
   next();
 }
 
-module.exports = { validateLead, normalizePhone };
+module.exports = { validateLead, normalizePhone, VALID_SERVICE_TYPES };

@@ -106,6 +106,9 @@ curl "https://api.telegram.org/bot{YOUR_TOKEN}/getWebhookInfo"
 | `ACTIVE_LEAD_LIMIT` | No | `3` | Max active leads per worker |
 | `RATE_LIMIT_MAX` | No | `5` | Requests per window |
 | `RATE_LIMIT_WINDOW_MS` | No | `60000` | Rate limit window (ms) |
+| `REVIEWS_PROXY_SECRET` | Recommended | 32+ random chars | Same value on the API **and** the frontend. Set it on the frontend first: once the API has it, submissions without it get 403. Without it reviews work, but per-visitor limits are off |
+| `REVIEWS_PER_CLIENT_DAY` | No | `3` | Unmoderated reviews per visitor per 24 h |
+| `REVIEWS_MAX_PENDING` | No | `200` | Pause new reviews while this many wait for moderation |
 
 **Generating a secure ADMIN_TOKEN:**
 ```bash

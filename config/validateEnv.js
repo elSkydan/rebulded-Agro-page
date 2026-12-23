@@ -112,6 +112,12 @@ function validateEnv() {
     warnings.push(`ADMIN_TOKEN is only ${adminToken.length} characters — use 32+ random characters`);
   }
 
+  // ── REVIEWS_PROXY_SECRET — warning only: reviews still work without it, but
+  //    per-visitor limits are off (the API can't see real visitor IPs).
+  if (isProduction && !process.env.REVIEWS_PROXY_SECRET) {
+    warnings.push('REVIEWS_PROXY_SECRET is not set — per-visitor review limits are disabled; set the same value on the API and the frontend');
+  }
+
   // ── DATABASE_URL ───────────────────────────────────────────────────────────
   if (!process.env.DATABASE_URL && !process.env.PGHOST) {
     errors.push('Neither DATABASE_URL nor PGHOST is set — cannot connect to PostgreSQL');

@@ -5,6 +5,8 @@ import type {
   LeadStats,
   LeadStatus,
   LeadsPage,
+  ReviewStatus,
+  ReviewsPage,
   StatsPeriod,
   Worker,
   WorkerInput,
@@ -48,10 +50,19 @@ export interface AdminApi {
   completeLead(id: number): Promise<{ lead_id: number; status: 'completed'; already_resolved?: boolean }>;
   assignLead(id: number, workerId: number): Promise<AssignLeadResult>;
   getStats(period?: StatsPeriod): Promise<LeadStats>;
+  listReviews(query: ReviewsQuery): Promise<ReviewsPage>;
+  publishReview(id: number): Promise<void>;
+  deleteReview(id: number): Promise<void>;
 }
 
 export interface LeadsQuery {
   status?: LeadStatus;
+  limit: number;
+  offset: number;
+}
+
+export interface ReviewsQuery {
+  status: ReviewStatus;
   limit: number;
   offset: number;
 }
@@ -125,6 +136,12 @@ export function createAdminApi(
       ),
     assignLead: (id, workerId) =>
       request<AssignLeadResult>('POST', `/api/leads/${id}/assign`, { worker_id: workerId }),
+    listReviews: ({ status, limit, offset }) =>
+      request<ReviewsPage>('GET', `/api/reviews/admin?status=${status}&limit=${limit}&offset=${offset}`),
+    publishReview: async (id) => {
+      await request<unknown>('PATCH', `/api/reviews/${id}/publish`);
+    },
+    deleteReview: (id) => request<void>('DELETE', `/api/reviews/${id}`),
     getStats: async (period) => {
       const qs = period ? `?period=${encodeURIComponent(period)}` : '';
       // Prefer /stats; fall back to legacy /debug/stats if an older API is still up.

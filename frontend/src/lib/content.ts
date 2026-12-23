@@ -154,47 +154,6 @@ export const FOOTER_LINKS = [
   { href: '/reviews', label: 'Відгуки' },
 ];
 
-export interface ReviewItem {
-  author: string;
-  city: string;
-  service: string;
-  rating: 1 | 2 | 3 | 4 | 5;
-  dateLabel: string;
-  text: string;
-}
-
-/**
- * Placeholder customer reviews for the /reviews page.
- * Replace with real quotes (or a CMS/API feed) once Google/manual collection is live.
- * Bot-driven review requests after lead completion are intentionally deferred.
- */
-export const REVIEW_ITEMS: ReviewItem[] = [
-  {
-    author: 'Олена К.',
-    city: 'Харків',
-    service: 'Оранка городу',
-    rating: 5,
-    dateLabel: 'жовтень 2026',
-    text: 'Залишила заявку ввечері — наступного ранку вже працювали на ділянці. Порахували по калькулятору, без сюрпризів. Дякую!',
-  },
-  {
-    author: 'Андрій М.',
-    city: 'Харківська область',
-    service: 'Покіс трави',
-    rating: 5,
-    dateLabel: 'вересень 2026',
-    text: 'Велика ділянка за містом. Приїхали вчасно, зробили акуратно. Оплата після роботи — так і домовились.',
-  },
-  {
-    author: 'Ірина С.',
-    city: 'Харків',
-    service: 'Обробка цілини',
-    rating: 4,
-    dateLabel: 'серпень 2026',
-    text: 'Цілина була запущена кілька років. Виконавець пояснив, що саме зроблять, і вклались у погоджений обсяг.',
-  },
-];
-
 export const CONTRACTOR_REQUIREMENTS = [
   'Власна або орендована техніка (мотоблок / трактор) у справному стані',
   'Готовність виїжджати в Харкові та області в робочі години',

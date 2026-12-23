@@ -4,6 +4,7 @@
  */
 import { vi } from 'vitest';
 import type { City, Lead, LeadFunnelStats, LeadStats, StatsPeriod, Worker } from '@/lib/admin/types';
+import type { Review } from '@/lib/reviews';
 
 export const TOKEN = 'good-token';
 
@@ -51,6 +52,19 @@ export function makeLead(overrides: Partial<Lead> = {}): Lead {
   };
 }
 
+export function makeReview(overrides: Partial<Review> = {}): Review {
+  return {
+    id: 7,
+    author_name: 'Марія',
+    rating: 4,
+    service_type: 'mowing',
+    body: 'Покосили швидко, трава була вище пояса.',
+    created_at: '2026-12-20T10:00:00Z',
+    published_at: null,
+    ...overrides,
+  };
+}
+
 export const defaultStats: LeadStats = {
   total_leads: 37,
   active_workers: 3,
@@ -89,6 +103,7 @@ export interface Call {
 interface Options {
   workers?: Worker[];
   leads?: Lead[];
+  reviews?: Review[];
   stats?: LeadStats;
   /** Non-GET requests answer with this instead of succeeding. */
   failWith?: { status: number; body: object };
@@ -99,6 +114,7 @@ const ASSIGNABLE = new Set(['new', 'unassigned', 'timeout', 'assigned', 'rejecte
 
 export function fakeBackend(opts: Options = {}) {
   let workers = [...(opts.workers ?? [])];
+  let reviews = [...(opts.reviews ?? [])];
   const leads = [...(opts.leads ?? [])];
   const stats = { ...(opts.stats ?? defaultStats) };
   let nextId = 100;
@@ -193,6 +209,25 @@ export function fakeBackend(opts: Options = {}) {
         worker_id: worker.id,
         worker_name: worker.name,
       });
+    }
+
+    if (pathname === '/api/reviews/admin' && method === 'GET') {
+      const published = searchParams.get('status') === 'published';
+      const data = reviews.filter((r) => Boolean(r.published_at) === published);
+      return json(200, { total: data.length, limit: 20, offset: 0, data });
+    }
+    const review = pathname.match(/^\/api\/reviews\/(\d+)(\/publish)?$/);
+    if (review) {
+      const id = Number(review[1]);
+      if (!reviews.some((r) => r.id === id)) return json(404, { error: 'Review not found', code: 'NOT_FOUND' });
+      if (method === 'PATCH' && review[2]) {
+        reviews = reviews.map((r) => (r.id === id ? { ...r, published_at: '2026-12-21T10:00:00Z' } : r));
+        return json(200, { id, status: 'published' });
+      }
+      if (method === 'DELETE') {
+        reviews = reviews.filter((r) => r.id !== id);
+        return new Response(null, { status: 204 });
+      }
     }
 
     if (pathname === '/api/workers' && method === 'GET') return json(200, workers);

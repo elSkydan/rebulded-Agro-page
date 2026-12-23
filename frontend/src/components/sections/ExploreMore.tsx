@@ -29,7 +29,7 @@ const TILES = [
   {
     icon: MessageSquareQuote,
     title: 'Відгуки',
-    description: 'Досвід клієнтів і посилання на Google',
+    description: 'Досвід клієнтів — і форма, щоб залишити свій',
     href: '/reviews',
   },
 ];

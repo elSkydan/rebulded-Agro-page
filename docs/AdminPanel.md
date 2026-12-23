@@ -90,6 +90,12 @@
 
 ---
 
+#### 3.5 Reviews moderation (implemented, tab «Відгуки»)
+- «На перевірці»: preview exactly as on the site, «Опублікувати» / «Видалити» (with confirmation)
+- «Опубліковані»: published reviews, can be deleted; the site updates within a few minutes
+
+---
+
 ## 4. Admin Panel Architecture
 
 ### Option A: Separate HTML Page (Simplest — Recommended for MVP)
