@@ -16,6 +16,7 @@ const pool          = require('./db/pool');
 const leadsRoute    = require('./server/routes/leads');
 const workersRoute  = require('./server/routes/workers');
 const citiesRoute   = require('./server/routes/cities');
+const reviewsRoute  = require('./server/routes/reviews');
 const telegramRoute = require('./server/routes/telegram');
 const { startTimeoutCron } = require('./server/services/timeoutService');
 
@@ -53,13 +54,17 @@ app.use((req, res, next) => {
 // Middleware
 // ---------------------------------------------------------------------------
 
-app.use(express.json());
-
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   next();
 });
+
+// Mounted before the global JSON parser: public review submissions are
+// rate-limited first and parsed afterwards with a much smaller body limit.
+app.use('/api/reviews', reviewsRoute);
+
+app.use(express.json());
 
 // ---------------------------------------------------------------------------
 // Swagger UI

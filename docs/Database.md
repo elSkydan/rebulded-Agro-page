@@ -87,6 +87,12 @@ Purpose: Tracks all assignment attempts per lead — used to exclude already-tri
 
 ---
 
+### Table: `reviews`
+Customer reviews (see `db/schema.sql`). `published_at IS NULL` = waiting for moderation. `token_nonce` and
+`content_hash` are unique (anti-abuse); `client_hash` is a keyed hash of the sender IP, cleared on publish.
+
+---
+
 ## 3. ER Diagram (Text)
 
 ```

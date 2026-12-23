@@ -5,16 +5,18 @@ import { LogOut } from 'lucide-react';
 import { clearToken, readToken, saveToken, subscribeToken } from '@/lib/admin/token-store';
 import { LeadsPanel } from './LeadsPanel';
 import { LoginForm } from './LoginForm';
+import { ReviewsPanel } from './ReviewsPanel';
 import { WorkersPanel } from './WorkersPanel';
 
 /** `undefined` during SSR / before hydration — render nothing auth-dependent yet. */
 const serverSnapshot = () => undefined;
 
-type Tab = 'leads' | 'workers';
+type Tab = 'leads' | 'workers' | 'reviews';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'leads', label: 'Заявки' },
   { id: 'workers', label: 'Виконавці' },
+  { id: 'reviews', label: 'Відгуки' },
 ];
 
 export function AdminApp() {
@@ -81,11 +83,9 @@ export function AdminApp() {
               ))}
             </div>
             <div role="tabpanel" id={`admin-panel-${tab}`} aria-labelledby={`admin-tab-${tab}`}>
-              {tab === 'leads' ? (
-                <LeadsPanel token={token} onUnauthorized={handleUnauthorized} />
-              ) : (
-                <WorkersPanel token={token} onUnauthorized={handleUnauthorized} />
-              )}
+              {tab === 'leads' && <LeadsPanel token={token} onUnauthorized={handleUnauthorized} />}
+              {tab === 'workers' && <WorkersPanel token={token} onUnauthorized={handleUnauthorized} />}
+              {tab === 'reviews' && <ReviewsPanel token={token} onUnauthorized={handleUnauthorized} />}
             </div>
           </>
         ) : (

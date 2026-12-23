@@ -24,6 +24,7 @@ Public endpoints (lead submission, city list, Telegram webhook) require no auth.
 - Window: 60,000ms (1 minute)
 - Max requests: 5 per IP
 - Response on exceed: `429 Too Many Requests`
+- `POST /api/reviews` has its own, stricter protection — see [Reviews](#reviews)
 
 ---
 
@@ -498,6 +499,36 @@ Funnel rules:
 2. Validate `from.id` matches `workers.telegram_chat_id` for worker_id
 3. Call `assignmentService.updateStatus(lead_id, worker_id, action)`
 4. Call Telegram API: `answerCallbackQuery`
+
+---
+
+### Reviews
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /api/reviews` | — | Published only: `{ total, average, data }`, newest 50. No parameters, cached in memory for 60 s |
+| `GET /api/reviews/form-token` | — | `{ token, min_age_ms }` — signed one-time token for the form |
+| `POST /api/reviews` | site only | `{ name, rating, service_type?, text, website, token }` → `201 { status: "pending" }` |
+| `GET /api/reviews/admin?status=pending\|published&limit&offset` | Bearer | Moderation list |
+| `PATCH /api/reviews/:id/publish` | Bearer | Publish (idempotent) |
+| `DELETE /api/reviews/:id` | Bearer | Delete permanently → `204` |
+
+The browser posts to `/api/reviews/submit` on the site (`frontend/src/app/api/reviews/submit/route.ts`),
+which adds the visitor IP and `REVIEWS_PROXY_SECRET`.
+
+**Protection, in the order it runs**
+
+1. Requests past the site → `403 DIRECT_ACCESS` (when the secret is set).
+2. 10 attempts / 10 min per visitor IP (IPv6: per /64), then 60 / min in total → `429 RATE_LIMITED`.
+3. Body limit 8 KB, parsed only after the limits above.
+4. Field validation, no links → `422 VALIDATION`.
+5. Honeypot field `website`: filled → fake `201`, nothing stored.
+6. Signed token: at least 3 s and at most 2 h old → `400 TOKEN_*`; single use → `409 TOKEN_USED`.
+7. At most 3 reviews waiting for moderation per visitor in 24 h → `429 DAILY_LIMIT`; at most 200 waiting in total → `429 QUEUE_FULL`.
+8. Same name + text again → `409 DUPLICATE`.
+
+Reads never reach the database under load: site pages are regenerated at most once a minute and the API caches the list.
+Volumetric (network-level) DDoS has to be absorbed by the hosting/CDN in front of the app.
 
 ---
 

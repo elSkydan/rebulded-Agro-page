@@ -1,3 +1,5 @@
+import type { Review } from '@/lib/reviews';
+
 /** Contract with the Express admin API (`/api/workers`, `/api/cities`). */
 
 export type EquipmentType = 'motoblock' | 'tractor';
@@ -182,4 +184,15 @@ export interface LeadStats {
   today_leads: number;
   /** Present when the client requested `?period=`. */
   funnel?: LeadFunnelStats;
+}
+
+// ── Reviews ──────────────────────────────────────────────────────────────────
+
+export type ReviewStatus = 'pending' | 'published';
+
+export interface ReviewsPage {
+  total: number;
+  limit: number;
+  offset: number;
+  data: Review[];
 }

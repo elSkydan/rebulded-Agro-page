@@ -78,3 +78,8 @@ services:
       # Example: https://your-frontend.onrender.com
       - key: CORS_ORIGIN
         sync: false
+
+      # Random 32+ chars; set the SAME value on the frontend service.
+      # Enables per-visitor review limits and blocks direct posting to the API.
+      - key: REVIEWS_PROXY_SECRET
+        sync: false

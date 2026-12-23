@@ -512,6 +512,77 @@ const spec = {
       },
     },
 
+    // ── Reviews ──────────────────────────────────────────────────────────────
+    '/api/reviews': {
+      get: {
+        tags: ['Reviews'],
+        summary: 'Published reviews (public, cached 60 s)',
+        responses: { 200: { description: '{ total, average, data }' } },
+      },
+      post: {
+        tags: ['Reviews'],
+        summary: 'Submit a review for moderation (through the site only)',
+        description: 'Body: name, rating, service_type?, text, website (honeypot), token. See docs/API.md.',
+        responses: {
+          201: { description: 'Waiting for moderation' },
+          400: { description: 'Form token rejected (TOKEN_*)' },
+          403: { description: 'Request bypassed the site (DIRECT_ACCESS)' },
+          409: { description: 'DUPLICATE or TOKEN_USED' },
+          422: { description: 'Validation error' },
+          429: { description: 'RATE_LIMITED, DAILY_LIMIT or QUEUE_FULL' },
+        },
+      },
+    },
+    '/api/reviews/form-token': {
+      get: {
+        tags: ['Reviews'],
+        summary: 'Signed one-time token for the review form',
+        responses: { 200: { description: '{ token, min_age_ms }' } },
+      },
+    },
+    '/api/reviews/admin': {
+      get: {
+        tags: ['Reviews'],
+        summary: 'List reviews for moderation (admin)',
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['pending', 'published'], default: 'pending' } },
+          { name: 'limit',  in: 'query', schema: { type: 'integer', default: 50, maximum: 100 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 } },
+        ],
+        responses: {
+          200: { description: '{ total, limit, offset, data }' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+        },
+      },
+    },
+    '/api/reviews/{id}/publish': {
+      patch: {
+        tags: ['Reviews'],
+        summary: 'Publish a review (admin)',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: {
+          200: { description: 'Published' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          404: { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+    '/api/reviews/{id}': {
+      delete: {
+        tags: ['Reviews'],
+        summary: 'Delete a review permanently (admin)',
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: {
+          204: { description: 'Deleted' },
+          401: { $ref: '#/components/responses/Unauthorized' },
+          404: { $ref: '#/components/responses/NotFound' },
+        },
+      },
+    },
+
     // ── Workers ──────────────────────────────────────────────────────────────
     '/api/workers': {
       get: {
@@ -788,6 +859,7 @@ const spec = {
   },
 
   tags: [
+    { name: 'Reviews',  description: 'Customer reviews and moderation' },
     { name: 'Leads',    description: 'Lead lifecycle — creation, listing, cancellation' },
     { name: 'Workers',  description: 'Worker management (CRUD)' },
     { name: 'Cities',   description: 'City management (CRUD)' },

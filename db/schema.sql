@@ -196,6 +196,37 @@ DROP INDEX IF EXISTS idx_la_lead;
 DROP INDEX IF EXISTS uq_la_lead_worker;
 DROP INDEX IF EXISTS uq_la_lead_accepted;
 
+-- ── REVIEWS ──────────────────────────────────────────────────
+-- Customer reviews from the site. Nothing is public until an admin publishes it
+-- (published_at IS NULL = waiting for moderation); «Видалити» removes the row.
+
+CREATE TABLE IF NOT EXISTS reviews (
+  id                    SERIAL              PRIMARY KEY,
+  author_name           VARCHAR(60)         NOT NULL,
+  rating                SMALLINT            NOT NULL
+                          CHECK (rating BETWEEN 1 AND 5),
+  service_type          service_type_enum,             -- optional
+  body                  VARCHAR(1000)       NOT NULL,
+  -- Anti-abuse: one form token = one review, and no identical name + text twice.
+  token_nonce           VARCHAR(32)         NOT NULL,
+  content_hash          CHAR(64)            NOT NULL,
+  -- Keyed hash of the sender IP for the daily limit; cleared on publish.
+  client_hash           CHAR(64),
+  published_at          TIMESTAMPTZ,
+  created_at            TIMESTAMPTZ         NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_token_nonce  ON reviews (token_nonce);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_content_hash ON reviews (content_hash);
+
+-- Public list / admin «Опубліковані»
+CREATE INDEX IF NOT EXISTS idx_reviews_published ON reviews (published_at DESC)
+  WHERE published_at IS NOT NULL;
+
+-- Moderation queue, queue cap and per-client daily limit
+CREATE INDEX IF NOT EXISTS idx_reviews_pending ON reviews (created_at DESC)
+  WHERE published_at IS NULL;
+
 -- ── TRIGGER: auto-update leads.updated_at ────────────────────
 
 CREATE OR REPLACE FUNCTION set_updated_at()

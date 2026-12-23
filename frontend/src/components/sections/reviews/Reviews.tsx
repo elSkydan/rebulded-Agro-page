@@ -1,23 +1,13 @@
-import { ExternalLink, Star } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { siteConfig } from '@/lib/config';
-import { REVIEW_ITEMS } from '@/lib/content';
+import { getPublishedReviews } from '@/lib/reviews.server';
+import { ReviewCard, Stars } from './ReviewCard';
+import { ReviewForm } from './ReviewForm';
 
-function Stars({ rating }: { rating: number }) {
-  return (
-    <div className="flex items-center gap-0.5" aria-label={`Оцінка ${rating} з 5`}>
-      {Array.from({ length: 5 }, (_, i) => (
-        <Star
-          key={i}
-          className={`h-4 w-4 ${i < rating ? 'fill-primary text-primary' : 'text-gray-300'}`}
-          aria-hidden="true"
-        />
-      ))}
-    </div>
-  );
-}
+/** Published reviews, the submission form and the Google Business Profile link. */
+export async function Reviews() {
+  const { data, total, average } = await getPublishedReviews();
 
-/** Customer reviews list + outbound Google Business Profile CTA. */
-export function Reviews() {
   return (
     <section className="flex-1 py-16 sm:py-20 bg-gray-50">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -28,42 +18,42 @@ export function Reviews() {
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
             Що кажуть клієнти в {siteConfig.regionLocative}
           </h1>
-          <p className="text-gray-500 text-base sm:text-lg">
-            Реальні історії з ділянок. Повний список і актуальний рейтинг — у нашому профілі Google.
-          </p>
+          {average !== null && (
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-gray-600">
+              <Stars rating={average} />
+              <p>
+                <span className="font-semibold text-gray-900">{average.toFixed(1).replace('.', ',')}</span> з 5
+                {' · '}
+                відгуків: {total}
+              </p>
+            </div>
+          )}
         </div>
 
-        <ul className="space-y-8 mb-12">
-          {REVIEW_ITEMS.map((review) => (
-            <li key={`${review.author}-${review.dateLabel}`} className="border-l-4 border-primary/40 pl-5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
-                <Stars rating={review.rating} />
-                <span className="text-sm text-gray-500">{review.dateLabel}</span>
-              </div>
-              <p className="text-gray-900 text-base leading-relaxed mb-3">&ldquo;{review.text}&rdquo;</p>
-              <p className="text-sm text-gray-600">
-                <span className="font-semibold text-gray-900">{review.author}</span>
-                {' · '}
-                {review.city}
-                {' · '}
-                {review.service}
-              </p>
-            </li>
-          ))}
-        </ul>
-
-        <div className="rounded-2xl bg-white border border-gray-100 p-6 sm:p-8 text-center">
-          <h2 className="text-lg font-bold text-gray-900 mb-2">Більше відгуків у Google</h2>
-          <p className="text-gray-500 text-sm mb-5 max-w-md mx-auto">
-            Залишити свій відгук також можна там — після виконаної роботи ми будемо раді вашій оцінці.
+        {data.length > 0 ? (
+          <ul className="space-y-8 mb-12">
+            {data.map((review) => (
+              <li key={review.id}>
+                <ReviewCard review={review} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-center text-gray-500 mb-12">
+            Тут ще немає відгуків. Замовляли в нас роботу? Розкажіть, як усе пройшло.
           </p>
+        )}
+
+        <ReviewForm />
+
+        <div className="mt-8 text-center text-sm text-gray-600">
           <a
             href={siteConfig.googleReviewsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 min-h-11 bg-primary hover:bg-primary-dark text-white font-semibold px-5 py-3 rounded-xl transition-colors"
+            className="inline-flex items-center justify-center gap-2 min-h-11 text-primary font-semibold hover:text-primary-dark transition-colors"
           >
-            Відкрити Google-відгуки
+            Наш профіль і відгуки в Google
             <ExternalLink className="w-4 h-4" aria-hidden="true" />
           </a>
         </div>
